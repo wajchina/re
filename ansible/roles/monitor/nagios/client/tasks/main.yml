@@ -18,3 +18,15 @@
   when: ansible_distribution == "Rocky" and ansible_distribution_major_version == "8"
   tags:
     - nagios-client
+
+- name: Import almalinux-8.yml
+  ansible.builtin.import_tasks: almalinux-8.yml
+  when: ansible_distribution == "AlmaLinux" and ansible_distribution_major_version == "8"
+  tags:
+    - nagios-client
+
+- name: Import ubuntu.yml
+  ansible.builtin.import_tasks: ubuntu.yml
+  when: ansible_distribution == "Ubuntu"
+  tags:
+    - nagios-client

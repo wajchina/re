@@ -14,6 +14,10 @@
         - nagios-plugins-swap
         - nagios-plugins-users
         - nagios-plugins-nagios
+        - ipmitool
+        - smartmontools
+        - lsscsi
+        - gawk
         - "{{ extra_packages_url }}/rpm/Lib_Utils-1.00-09.noarch.rpm"
         - "{{ extra_packages_url }}/rpm/MegaCli-8.04.07-1.noarch.rpm"
         - "{{ extra_packages_url }}/rpm/perccli-1.17.10-1.noarch.rpm"
@@ -32,7 +36,7 @@
     backup: yes
   become: true
   notify:
-    - Start nrpe
+    - Restart nrpe
     - Restart dbus
     - Restart systemd-logind
   tags :
@@ -50,6 +54,11 @@
     - check_service
     - check_raid
     - check_mdt
+    - check_cpu_temp.sh
+    - check_ipmi_sdr.sh
+    - check_memory_ecc_status.sh
+    - check_scsi_temp.sh
+    - check_system_log_errors.sh
   tags:
     - nagios-client
 

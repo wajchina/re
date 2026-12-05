@@ -1,0 +1,143 @@
+---
+
+- name: nagios-client | Install nagios client needed packages
+  ansible.builtin.apt:
+    update_cache: true
+    name:
+        - nagios-nrpe-server
+        - nagios-nrpe-plugin
+        - monitoring-plugins
+        - monitoring-plugins-systemd
+        - ipmitool
+        - smartmontools
+        - lsscsi
+        - gawk
+    state: present
+  tags:
+    - nagios-client
+
+- name: nagios-client | Setup NRPE client configuration
+  ansible.builtin.template:
+    src: nrpe-ubuntu.cfg.j2
+    dest: /etc/nagios/nrpe.cfg
+    mode: '0644'
+    backup: yes
+  become: true
+  notify:
+    - Restart nagios-nrpe-server
+  tags :
+    - nagios-client
+
+- name: nagios-client | Copy nrpe plugins
+  ansible.builtin.copy:
+    src: "plugins/{{ item }}"
+    dest: /usr/lib/nagios/plugins/
+    owner: root
+    group: root
+    mode: "0755"
+  with_items:
+    - check_mem
+    - check_service
+    - check_raid
+    - check_mdt
+    - check_cpu_temp.sh
+    - check_ipmi_sdr.sh
+    - check_memory_ecc_status.sh
+    - check_scsi_temp.sh
+    - check_system_log_errors.sh
+  tags:
+    - nagios-client
+
+- name: nagios-client | Check deb package installation status
+  ansible.builtin.shell: |
+    dpkg-query -W -f='${db:Status-Abbrev}' "{{ item | basename | regex_replace('([^_]+)_.*\.deb$', '\1') }}" 2>/dev/null || echo "no"
+  loop: "{{ nagios_nrpe_required_package_debs }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  register: package_status
+  changed_when: false
+  failed_when: false
+  # Read-only query: must run even in check mode so stdout is always registered
+  check_mode: false
+  tags:
+    - nagios-client
+    - nagios-client-check
+
+- name: nagios-client | Determine which packages need to be downloaded
+  ansible.builtin.set_fact:
+    packages_to_download: >-
+      {{ [] if (package_status is not defined or
+                package_status.results is undefined)
+         else
+         (nagios_nrpe_required_package_debs |
+          zip(package_status.results) |
+          rejectattr('1.stdout', 'defined') |
+          rejectattr('1.stdout', 'search', '^ii ') |
+          map('first') |
+          list) }}
+  when: package_status is defined
+  register: packages_check
+  tags:
+    - nagios-client
+
+- name: nagios-client | Install missing packages
+  block:
+    - name: Create temporary directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: "_nagios_client"
+      register: temp_dir
+    
+    - name: Download packages
+      ansible.builtin.get_url:
+        url: "{{ item }}"
+        dest: "{{ temp_dir.path }}/{{ item | basename }}"
+        mode: '0644'
+      loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      register: download_result
+      retries: 3
+      delay: 5
+    
+    - name: Install packages
+      ansible.builtin.apt:
+        deb: "{{ temp_dir.path }}/{{ item | basename }}"
+        state: present
+      loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+      loop_control:
+        label: "{{ item | basename }}"
+    
+  always:
+    - name: Cleanup temporary directory
+      ansible.builtin.file:
+        path: "{{ temp_dir.path }}"
+        state: absent
+      when: temp_dir is defined and temp_dir.path is defined
+      ignore_errors: yes
+  
+  when:
+    - not ansible_check_mode
+    - package_status is defined
+    - packages_check.ansible_facts.packages_to_download | length > 0
+  tags:
+    - nagios-client
+
+- name: nagios-client | Add sudo rights to nrpe
+  ansible.builtin.template:
+    src: nrpe.sudoers.j2
+    dest: /etc/sudoers.d/nrpe
+    mode: '0440'
+    backup: yes
+  become: true
+  tags :
+    - nagios-client
+
+- name: nagios-client | Start NRPE service
+  ansible.builtin.service:
+    name: nagios-nrpe-server
+    state: started
+    enabled: yes
+  ignore_errors: true
+  tags:
+    - nagios-client

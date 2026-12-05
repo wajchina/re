@@ -1,28 +1,29 @@
 {{ ansible_managed | comment }}
 
 {% set host_list = [] %}
-{% set group_tuple = ('docker','kvm','sge_execution','sge_submit','sge_qmaster') %}
+{% set group_list = nagios_groups | map(attribute='name') | list %}
 
 # hostgoups
 {% for hostgroup in groups %}
-{% if hostgroup in group_tuple and groups[hostgroup] != [] %}
+{% if hostgroup in group_list and groups[hostgroup] != [] %}
 define hostgroup {
     hostgroup_name          {{ hostgroup }}
     alias                   {{ hostgroup }}-node
     members                 {{ groups[hostgroup]|join(', ') }}
 }
 {% for host in groups[hostgroup] %}
-{% if host_list.append(host) %}{% endif %}
+{% if host_list.append((host,hostvars[host]['ip'])) %}{% endif %}
 {% endfor %}
 {% endif %}
 {% endfor %}
 
 # hosts
 {% if host_list != [] %}
-{% for host in host_list|unique %}
+{% for host_tuple in host_list|unique %}
 define host {
     use                     linux-server
-    host_name               {{ host }}
+    host_name               {{ host_tuple[0] }}
+    address                 {{ host_tuple[1] }}
 }
 {% endfor %}
 {% endif %}

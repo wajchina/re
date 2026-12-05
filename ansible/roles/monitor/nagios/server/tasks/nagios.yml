@@ -62,13 +62,9 @@
     dest: /opt/nagios/nagios/etc/conf.d/{{ item }}
     mode: 0644
   with_items:
-    - sge_qmaster.cfg
-    - sge_submit.cfg
-    - sge_execution.cfg
-    - kvm.cfg
-    - docker.cfg
     - escalations.cfg
     - hosts_groups.cfg
+    - services.cfg
   become: true
   tags:
     - nagios-server
@@ -140,12 +136,3 @@
     - nagios-config
   vars:
     ansible_python_interpreter: "/usr/bin/python3"
-
-- name: nagios-server | Open firewall for nagios service
-  ansible.builtin.firewalld:
-    port: "{{ nagios_port }}/tcp"
-    permanent: true
-    state: enabled
-  tags:
-    - nagios-server
-    - nagios-config

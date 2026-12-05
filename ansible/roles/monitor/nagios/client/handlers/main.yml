@@ -1,6 +1,14 @@
-- name: Start nrpe
+
+- name: Restart nrpe
   ansible.builtin.service:
     name: nrpe
+    state: restarted
+    enabled: yes
+  ignore_errors: true
+
+- name: Restart nagios-nrpe-server
+  ansible.builtin.service:
+    name: nagios-nrpe-server
     state: restarted
     enabled: yes
   ignore_errors: true

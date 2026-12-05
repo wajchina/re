@@ -6,3 +6,7 @@ nagios_check_dir_usage_path:
   - /tmp
   - /var
   - /opt
+
+nagios_nrpe_required_package_debs:
+  - "{{ extra_packages_url }}/deb/storcli_007.2705.0000.0000_all.deb"
+  - "{{ extra_packages_url }}/deb/perccli_007.2313.0000.0000_all.deb"

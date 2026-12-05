@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+
+
+{% for group_item in nagios_groups %}
+
+{% if groups[group_item.name] is defined %}
+{% if groups[group_item.name] != [] %}
+# {{ group_item.name }}
+
+{{ group_item.services }}
+
+{% endif %}
+{% endif %}
+
+{% endfor %}

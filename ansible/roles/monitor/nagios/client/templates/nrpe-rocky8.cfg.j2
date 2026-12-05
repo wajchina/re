@@ -216,6 +216,11 @@ command[check_users]=/usr/lib64/nagios/plugins/check_users -w 5 -c 10
 command[check_load]=/usr/lib64/nagios/plugins/check_load -w 90,85,80 -c 150,145,140
 command[check_mem]=/usr/lib64/nagios/plugins/check_mem -u -w 80 -c 90 -C
 command[check_swap]=/usr/lib64/nagios/plugins/check_swap -w 20% -c 10%
+command[check_cpu_temp]=/usr/lib64/nagios/plugins/check_cpu_temp.sh
+command[check_ipmi_sdr]=sudo /usr/lib64/nagios/plugins/check_ipmi_sdr.sh
+command[check_memory_ecc_status]=sudo /usr/lib64/nagios/plugins/check_memory_ecc_status.sh
+command[check_scsi_temp]=sudo /usr/lib64/nagios/plugins/check_scsi_temp.sh
+command[check_system_log_errors]=sudo /usr/lib64/nagios/plugins/check_system_log_errors.sh
 
 # storage
 command[check_raid]=sudo /usr/lib64/nagios/plugins/check_raid

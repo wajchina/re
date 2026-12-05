@@ -1,3 +1,13 @@
 #!/bin/bash
-df | awk -F'[ %]+' 'BEGIN{printf "Search mdt.. "};$0~/mdt/{if($(NF-1)>=85) {printf "size:"$(NF-1)"% ";exit 2}}'
-df -i | awk -F'[ %]+' '$0~/mdt/{if($(NF-1)>=85) {printf "inodes:"$(NF-1)"% ";exit 2}}'
+matchvar=mdt
+echo -n "$matchvar "
+df -iT | awk -v matchvar=$matchvar -F'[ %]+' '$NF ~ matchvar{gothev="t";printf "inode:"$(NF-1)"% ";if($(NF-1)>=96) {rcode=2};if($(NF-1)<96 && $(NF-1)>90) {rcode=1};} END{if(gothev!="t"){print "not found "gothev} ;exit rcode}'
+inoderc=$?
+df -T  | awk -v matchvar=$matchvar -F'[ %]+' '$NF ~ matchvar{printf " size:"$(NF-1)"% ";if($(NF-1)>=96) {rcode=2};if($(NF-1)<96 && $(NF-1)>90) {rcode=1};} END{exit rcode}'
+sizerc=$?
+[[ $inoderc -eq 0 ]] && exit 0
+[[ $sizerc -eq 0 ]] && exit 0
+[[ $inoderc -eq 1 ]] && exit 1
+[[ $sizerc -eq 1 ]] && exit 1
+[[ $inoderc -eq 2 ]] && exit 2
+[[ $sizerc -eq 2 ]] && exit 2

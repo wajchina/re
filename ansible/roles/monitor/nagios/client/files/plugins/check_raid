@@ -1,13 +1,29 @@
 #! /bin/bash
-###########################################################################
+
 # Script:       $0
 # Author:       Homer Li
 # Modify:       Homer Li
 # Date:         2015-02-02
-#### 23-02-13, Fix the tape lib bug
-#### 23-03-08, more error output for md34
-#### 23-03-10, Support the lenovo D3284 JBOD and the E-series SAN (E-series will switch to local in the future)
-#### 23-05-17, Monitor resliver and scrub log, fix the regex for match the IBM bad device
+#### 25-02-14, Show alarm when monitor hang in Seagate EXOS and Dell ME5084
+#### 25-02-20, Dell ME5084 monitor output binaray character cause monitor failed, fixed
+####           Dell ME5084 BMC hang many times, you have too reset it to retry, if hang, the script will be return hang, waiting the firmware update
+#### 25-02-26  Remove some redundant output
+#### 25-04-10  Support LSI 3008 RAID mode, only monitor first adapter for OS
+#### 25-04-11  Test HPE Adaptec raid support
+
+#nrpe parameters
+##"enable_exos" for monitor Dell ME5084
+##"run_ts4500" for monitor IBM TS4500
+##"3008_raid" for monitor HBA raid in LSI 3008 HAB adapter
+#
+#nrpe.cfg
+#command[check_raid]=sudo /usr/lib64/nagios/plugins/check_raid.sh 21600 run_ts4500
+
+#smcps error code
+#0x01=status ok  
+#0x00=power supply unit not present  
+#0x03=power supply off or failed  
+#0x0B=Input out of range (ex. No AC input)  
 
 # Email:        liyan2@genomics.org.cn
 # Usage:        $0
@@ -25,14 +41,17 @@ ARECACLI="/root/bin/"
 checkcmd dmidecode
 checkcmd lspci
 storcli() {
-    if ! which storcli64 > /dev/null 2>&1
-    then
-       STORCLI="/opt/MegaRAID/storcli/"
-    fi
+    STORCLI="/opt/MegaRAID/storcli/"
     vendor=$(dmidecode -t system  | grep dell -io)
     CLICMD=storcli64
     [[ $vendor =~ Dell ]] && (lspci | grep -Ei "megaraid") > /dev/null && STORCLI="/opt/MegaRAID/perccli" && CLICMD=perccli64
     export PATH=$PATH:$STORCLI
+
+    if ! which storcli64 > /dev/null 2>&1 || ! which perccli64 > /dev/null 2>&1
+    then
+        echo -n "no install megaraid tool, skip storcli64 monitor;"
+    fi
+
     if echo "$MegaRAID_out" | grep -i "No Controller" > /dev/null
     then
         echo -n "No MegaRAID,"
@@ -70,8 +89,28 @@ storcli() {
     rcode=$?
     return $rcode
 }
+
+SAS3008() {
+    if which sas3ircu > /dev/null
+    then
+            sas3ircu 0 display | grep -i stat | awk 'BEGIN{vcode=0;pcode=0;count=0} {
+              if($0~/Status of volume/) {
+                if($5=="Okay") {count++} else {vcode=2}
+              } else {
+                if($0~/State/ && $0~/Optimal/) {count++} else {pcode=2};
+              }
+            }
+              END{if(vcode==0 && pcode==0 && count>=3) {printf " 3008_raid: Okay; "}
+                  else {printf " 3008_raid: failed; "; exit 2}}'
+            return $?
+    else
+            echo "Please install sas3ircu to monitor HBA raid..."
+            return 2
+    fi
+}
+
 hpraid() {
-        [[ ! -f /dev/shm/nrpe_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441 ]] && hpssacli ctrl all show  | awk -F '[() ]+' '$0!~/HBA/ {if($6>=0) print $6}'  > /dev/shm/nrpe_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441
+        [[ ! -f /dev/shm/nrpe_raid_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441 ]] && hpssacli ctrl all show  | awk -F '[() ]+' '$0!~/HBA/ {if($6>=0) print $6}'  > /dev/shm/nrpe_raid_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441
         while read line
         do
                #check raid
@@ -83,6 +122,7 @@ hpraid() {
                       {printf $3":"$(NF-1)" "; rcode=2}
                    }
                }END {exit rcode}'
+               rcode0=$?;
                hpssacli ctrl slot=$line show | awk '{if($0~/Capacitor Status/ && $NF=="OK") {a[0]=$NF} else if(a[0]!="OK") {a[0]="No found"}; if ($0~/Controller Temperature/) {a[1]=$NF} else if(a[1]!~/^[0-9]+$/) {a[1]="not get temperature"}}
                END{
                   if(a[0]!="OK"||a[1]>70||a[1]!~/^[0-9]+$/){
@@ -90,10 +130,20 @@ hpraid() {
                   }
                     printf " Temper(C):"a[1] " Capacitor:"a[0]; exit rcode
                }'
+               rcode1=$?;
            else
                echo "Could not got the slot number" && return 2
            fi
-        done < /dev/shm/nrpe_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441
+        done < /dev/shm/nrpe_raid_c2babed0c4be41f6/hpe_raid_bdab105ca4a3f441
+
+        if [[ ! $rcode0 -eq 0 ]]
+        then
+           return $rcode0
+        fi
+        if [[ ! $rcode1 -eq 0 ]]
+        then
+           return $rcode1
+        fi  
 }
 is_e_ser() {
    while read line
@@ -131,7 +181,7 @@ is_md34() {
 }
 check_md34() {
   [[ -z $1 ]] && [[ -z $2 ]] && 'echo check_md34 not found $1 or $2 parameter'
-  smclioutput="/dev/shm/nrpe_c2babed0c4be41f6/found_md34xx_devices_$2"
+  smclioutput="/dev/shm/nrpe_raid_c2babed0c4be41f6/found_md34xx_devices_$2"
   
   if [[ $1 == "dell" ]]
   then  
@@ -202,9 +252,10 @@ check_md34() {
 }
 
 fusionraid() {
-  sas_bin=sas3ircu
-  if lsscsi  | grep MD34 > /dev/null
+  lsscsi_out=$(lsscsi)
+  if echo "$lsscsi_out"  | grep MD34 > /dev/null
   then
+     sas_bin=sas3ircu
      is_md34
      rcode=$?
      if [[ ! $rcode -eq 0 ]]
@@ -212,7 +263,7 @@ fusionraid() {
         return $rcode
      fi
   fi
-  if lsscsi | grep "LENOVO   DE_Series" > /dev/null
+  if echo "$lsscsi_out" | grep "LENOVO   DE_Series" > /dev/null
   then
      is_e_ser
      rcode=$?
@@ -220,6 +271,19 @@ fusionraid() {
      then
         return $rcode
      fi
+  fi
+
+  if [[ $1 == "enable_exos" ]]
+  then
+    if echo "$lsscsi_out" | grep -E "enclosu SEAGATE|DellOEM  ME5" > /dev/null
+    then
+       Seagate_EXOS
+       rcode=$?
+       if [[ ! $rcode -eq 0 ]]
+       then
+          return $rcode
+       fi
+    fi
   fi
 }
 
@@ -254,7 +318,9 @@ psu_fan_status() {
     else
       echo -n "no Dell JBOD;"
     fi
-    lsscsi_output="$(lsscsi -gis | grep -Ei 'enclosu SMC +SC826|enclosu SMC +SC[0-9]|enclosu SMC94[0-9] +12|enclosu DELL +MD3060e|enclosu SMCI +JBOD-[B,T]O[T,P]|enclosu SMCDRS2U SAS3|enclosu Seagate|HP +D3700|enclosu HGST|enclosu WDC|enclosu LENOVO   D32845U' | awk '{print $(NF-1)}')"
+
+    lsscsi_output="$(lsscsi -gis | 
+    grep -Ei 'enclosu SMC +SC826|enclosu SMC +SC[0-9]|enclosu SMC94[0-9] +12|enclosu DELL +MD3060e|enclosu SMCI +JBOD-[B,T]O[T,P]|enclosu SMCDRS2U SAS3|enclosu Seagate|HP +D3700|enclosu HGST|enclosu WDC|enclosu LENOVO   D32845U' | grep -v "SEAGATE  6575" | awk '{print $(NF-1)}')"
     if echo $lsscsi_output | grep dev\/sg > /dev/null
     then
       while read line
@@ -277,7 +343,6 @@ psu_fan_status() {
                 do
                   dev_name=$(echo $psu_status | cut -d" " -f1)
                   dev_stat=$(echo $psu_status | cut -d" " -f2)
-                  echo -n "SMC OK;"
                   if echo $dev_stat | grep -vi OK >/dev/null
                   then
                      echo -n "failed JBOD: $jbod_sn $dev_name $dev_stat;"
@@ -285,6 +350,7 @@ psu_fan_status() {
                   fi
                 done <<<$(echo "$smc_output")
               fi
+              echo -n "SMC OK;"
           else
             echo " failed SMC dev: $line;"
             return 1
@@ -303,11 +369,17 @@ raidz() {
           echo "no zfs;"; return 0;
       fi
 
-      if modinfo zfs | grep zfs.ko -A 1 | grep -v 0.6 >/dev/zero
+      if modinfo lustre zfs >/dev/null 2>&1
       then
         zpool get multihost | grep off; [[ $? -eq 1 ]] || set_rcode=2
-        zfs get quota | grep none; [[ $? -eq 1 ]] || set_rcode=2
+        if [[ $(zfs version | grep zfs-[0-9] | cut -d- -f2 | cut -d. -f1) -lt 2 ]]
+	then
+          zfs get quota | grep none; [[ $? -eq 1 ]] || set_rcode=2
+	fi
+      else
+        true
       fi
+
       ######### zpool events
       this_month=$(date '+%b')
       this_day=$(date '+%d' | awk '{printf "%d\n",$1}')
@@ -323,18 +395,18 @@ raidz() {
       ######### resilvering status
       zpool_out="$(zpool status 2>/dev/null)"
       res_code=0
-      if [[ -s /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering ]]
+      if [[ -s /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering ]]
       then
         if echo "$zpool_out" | grep resilvering > /dev/null
         then
-          resilvering_t=$(stat -c%Z /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering)
+          resilvering_t=$(stat -c%Y /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering)
           now_t=$(date +%s)
           resilvering_timeo=$((now_t-resilvering_t)) 
           if [[ $resilvering_timeo -gt 1728000 ]]
           then
             while read line
             do
-              if grep "$line" /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering > /dev/null
+              if grep "$line" /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering > /dev/null
               then
                 echo -n " $line "
                 res_code=2
@@ -344,17 +416,17 @@ raidz() {
             if [[ $res_code -eq 2 ]]
             then
               echo -n " resilvering timeout, critical;"
-              echo "$zpool_out" | awk '/resilvering/ {print $1}' > /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering
+              echo "$zpool_out" | awk '/resilvering/ {print $1}' > /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering
               return $res_code
             fi
           fi
         else
-          echo -n $(cat /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering) " resilvering completed; " && rm -f /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering
+          echo -n $(cat /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering) " resilvering completed; " && rm -f /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering
         fi
       else 
          if echo "$zpool_out" | grep resilvering > /dev/null
          then
-            echo "$zpool_out" | awk '/resilvering/ {print $1}' > /dev/shm/nrpe_c2babed0c4be41f6/zpool_resilvering
+            echo "$zpool_out" | awk '/resilvering/ {print $1}' > /dev/shm/nrpe_raid_c2babed0c4be41f6/zpool_resilvering
             if [[ $? -gt 0 ]]
             then
               echo "write zpool_resilvering failed"
@@ -461,17 +533,22 @@ Marvell() {
 Adaptec() {
     export PATH=$PATH:/usr/Arcconf
     checkcmd arcconf
-    export PATH=$PATH:/usr/Arcconf
-    for i in $(arcconf LIST |  awk '$0~/Controller [0-9]/ {gsub(":","");print $2}')
+    arcconf_list="$(arcconf LIST)"
+    if ! echo $arcconf_list | grep Controller > /dev/null 
+    then 
+        echo " not found Adaptec controller;"; return 1; 
+    fi
+
+    for i in $(echo "$arcconf_list" |  awk '$0~/Controller [0-9]/ {gsub(":","");print $2}')
     do
         output=$(arcconf getconfig $i)
         if echo "$output" | grep "No logical devices configured" > /dev/null
         then
-           echo -n "Adaptec: No logical devices configured; "
+           echo -n "Adaptec: No logical devices configured; " ; return 1;
         else
            echo "$output" | grep -i "RAID level" | awk '$NF==0 {printf "Got raid0, check the config !!!"; exit 1}'
            raidl=$?
-           echo "$output" | awk -v "con=$i" '{if($0~/Logical Device number /) {lov=$NF}; if($0~/Status of Logical Device/) { if($0~/Optimal/) {printf "con "con" lov-"lov": "$NF" "} else {printf "con "con" lov-"lov": "$NF" ";exit 2} }}'
+           echo "$output" | awk -v "con=$i" '{if($0~/Logical Device number /) {lov=$NF}; if($0~/Status of Logical Device/) { if($0~/Optimal/) {printf "Adaptec: con "con" lov-"lov": "$NF";"} else {printf "con "con" lov-"lov": "$NF";";exit 2} }}'
            rcode=$?
         fi
         echo "$output" | grep "Drive has stale RIS data" -B 1 | grep State | awk '$NF!~/Online/ && $NF!~/Ready/ && $NF!~/Hot-Spare/ {printf "Get adaptec bad dev: "$NF; exit 2}'
@@ -498,6 +575,8 @@ function check_ibm_raid {
   echo "$output" | awk -v stor_name=$stor_name 'BEGIN{IGNORECASE=1; printf stor_name" "}; $0~/^[0-9].*MDisk[0-9]/ || $0~/^[0-9].*mdisk[0-9]/ || $0~/^[0-9].*tier/ { if($0~/fail/ || $0~/offline/ || $0~/err/ || $0~/degra/ || $0~/criti/ || $0~/loss/ || $0~/bad/) {if(NR<14) {b[$1]=$2" "$3" "$4" "$5;} else {a[$1]=$2" "$3" "$4" "$5}} } END{if(length(a)>0) {for( i in a) {printf i" "a[i]";";}} else {printf " phy devs ok;"}; if(length(b)>0) {for( i in b) {printf i" "b[i]";";}} else {printf " logic devs ok;"}; if(length(a)>0 || length(b)>0) { exit 2}}'
 }
 
+
+### deps a script under the screen
 Emulex() {
     ## IBM TS4500
 if [[ $1 =~ "run_ts4500" ]] && [[ -f /opt/ibm/ltfsee/bin/eeadm ]]
@@ -505,7 +584,7 @@ then
 ### 5030 and v7000 checking
   raid5000_log=$(cat /run/nrpe/raid_monitor.log)
   ibm_rcode=$?
-  raid5000_time=$(stat -c%Z /run/nrpe/raid_monitor.log)
+  raid5000_time=$(stat -c%Y /run/nrpe/raid_monitor.log)
   diff_time=$(($(date +%s)-raid5000_time))
   raid_monitor=${diff_time#-}
   if [[ $(echo "$raid5000_log" | grep -Eci "IBM_.*superuser") -lt 6 ]] || [[ $(echo "$raid5000_log" | wc -l) -lt 200 ]] || [[ $ibm_rcode -eq 2 ]] || [[ $raid_monitor -ge 172800 ]]
@@ -539,6 +618,105 @@ else
 fi
 }
 
+#deps the local node systemd sevice to dump the EXOS log file
+Seagate_EXOS() {
+	exos_log="/dev/shm/nrpe_raid_c2babed0c4be41f6/exos.log"
+  	exos_size=$(stat -c%s $exos_log)
+ 
+	if [[ -f "$exos_log" ]] || ! grep -Ei 'Temperature|RAID|Controller|Slot|Core' > /dev/null || [[ $exos_size -gt 8000 ]]
+	then
+	  log_num=$(wc -l "$exos_log" | cut -d ' ' -f1)
+	  [[ $log_num -lt 200 ]] && echo -n "exos log not correct, exit " && return 2
+          [[ $exos_size -lt 8000 ]] && echo -n "bad exos log size, exit "  && return 2
+	else
+	  echo "not found the exos.log file"; return 2
+        fi
+   
+	
+	exos_output=$(cat "$exos_log" | sed -e 's/Press any key to continue (Q to quit).\{111\}/new_line_new_line_acc65270/' | awk -v RS="\0" -v ORS="" '{gsub(/\nnew_line_new_line_acc65270/," "); gsub(/ \n /," ") ; gsub(/-\n/,"\n"); gsub(/- /,"\n")}1')
+	[[ ! $? -eq 0 ]] && echo -n " read exos log file, exit;" && rcode=2
+	exos_time=$(stat -c%Y "$exos_log")
+	[[ ! $? -eq 0 ]] && echo -n " stat exos log file failed, exit;" && rcode=2
+	diff_time=$(($(date +%s)-exos_time))
+	raid_monitor=${diff_time#-}
+        [[ $raid_monitor -gt 86400 ]] && echo "exos monitor not update, exit" && rcode=2
+
+        exoskey=$(echo "$exos_output" |grep -cE 'ZDSMon\@|Connection to|PSU|Temperature|Controller Redundancy Mode|Capacitor|Percent of unwritable cache in controller|Fan [0-9]|RAID')
+        [[ $exoskey -lt 80 ]] && echo "no enough keyword in exos log, exit" && rcode=2
+
+	if [[ ! $(grep -c "spawn ssh ZDSMon" $exos_log) -eq $(grep -c "Connection to.*closed" $exos_log) ]]
+	then
+		echo "SSH login and logout not match;"
+		rcode=2
+	fi
+	if [[ ! $(grep -c "Management Controller is refreshing stale data" $exos_log) -eq $(grep -c "Waiting for system to finish computing health" $exos_log) ]] 
+	then
+		echo "Controller monitor hang ??? ;"
+		rcode=2
+	fi
+	if [[ ! $(grep "spawn ssh" -A 1 $exos_log | grep "spawn ssh" -c) -eq $(grep "spawn ssh" -c $exos_log) ]]
+        then
+                echo "SSH failed;"
+                rcode=2
+        fi
+
+	echo "$exos_output" | grep -E 'ZDSMon\@|Connection to|PSU|Temperature|Controller Redundancy Mode|Capacitor|Percent of unwritable cache in controller|Fan [0-9]|RAID|^0' | awk 'BEGIN {rmsg=""; rcode=0}
+        {
+           if($0~/ZDSMon/) {
+                split($0,name,"@");
+                exos_name=name[2]
+                exos[exos_name]=""
+           }
+           gsub("PerformanceOK","OK")
+
+           if ($0!~/ZDSMon/ && $0!~/Connection to/)
+           {
+               if ($0~/Own RAID/) {
+                   next
+               } else if ($0~/Percent of unwritable cache in controller/) {
+                   if ($NF!=0) {
+                       exos[exos_name]=exos[exos_name]" "$1" "$2" "$NF
+                   }
+               next
+               } else if ($0~/Controller Redundancy Mode/) {
+                   if ($NF!="ULP") {
+                      exos[exos_name]=exos[exos_name]" "$1" "$2" "$NF
+                   }
+               next
+               } else if($NF!="OK") {
+                    exos[exos_name]=exos[exos_name]" "$1" "$2" "$NF
+               }
+           }
+
+           if ($0~/Connection to.*closed/ && $0~exos_name) {
+               if (length(exos[exos_name])==0) {
+                   exos[exos_name]="EXOS_OK"
+               } else {
+                   gsub(/[ ]+/," ",exos[exos_name])
+                   printf "%s %s ",exos_name,exos[exos_name]
+                   rcode=2
+               }
+           }
+
+        } END {
+          if (rcode==2) exit 2
+          for (i in exos)  {
+              if(exos[i]!="EXOS_OK") exit 2
+          }
+          printf "ALL EXOS OK;"
+        }'
+        if [[ $? -eq 2 ]]
+        then
+          return 2
+        fi
+
+        if [[ $rcode -eq 2 ]]
+        then
+          return 2
+        fi
+
+}
+
 checkos() {
   return $(uname -r | cut -f 1 -d '.')
 }
@@ -559,6 +737,11 @@ do
     raidchip+=($lspcivar)
 done
 
+if [[ $1 == "3008_raid" ]]
+then
+    raidchip+=("SAS3008")
+fi
+
 ###echo -n "RAID type: "${raidchip[*]}" "
 ###echo -n "-"${#raidchip[@]}"-"
 declare -A check_res_arr
@@ -568,7 +751,7 @@ then
 else
   for key in ${!raidchip[@]}
   do
-    #echo "raidchip:"${raidchip[${key}]}
+    #echo -n "raidchip:${raidchip[${key}]} "
     if [ -n "${raidchip[${key}]}" ]
     then
     case "$(echo ${raidchip[${key}]} | awk '{print tolower($0)}')" in
@@ -589,7 +772,7 @@ else
         check_res_arr["hpe"]=$?
     ;;
     fusion)
-        fusionraid;
+        fusionraid $1;
         check_res_arr["fusion"]=$?
     ;;
     marvell)
@@ -604,6 +787,10 @@ else
         Emulex $1;
         check_res_arr["emulex"]=$?
     ;;
+    sas3008)
+        SAS3008 $1;
+        check_res_arr["emulex"]=$?
+    ;;
     *)
         echo -n "No raid chip"
         return 3
@@ -612,7 +799,10 @@ else
     fi
   done
 
-  psu_fan_status;
+  if [[ $(uname -r | grep el | cut -f 1 -d '.') -gt 2 ]]
+  then
+    psu_fan_status;
+  fi
   check_res_arr["psu_zfs"]=$?
 
   for ak in "${!check_res_arr[@]}"
@@ -628,12 +818,18 @@ fi
 
 checkallout() {
     rcode=$(tail -n 1 $timestamp)
-    head -n 1 $timestamp
-    return $rcode
+    if [[ $rcode == *[[:digit:]]* ]]
+    then
+        head -n 1 $timestamp
+        return $rcode
+    else
+        echo "$rcode ;the bad return value"
+        return 2
+    fi
 }
 
-[[ ! -d /dev/shm/nrpe_c2babed0c4be41f6 ]] && mkdir /dev/shm/nrpe_c2babed0c4be41f6
-export timestamp="/dev/shm/nrpe_c2babed0c4be41f6/timestamp-e737b99c29f1"
+[[ ! -d /dev/shm/nrpe_raid_c2babed0c4be41f6 ]] && mkdir /dev/shm/nrpe_raid_c2babed0c4be41f6
+export timestamp="/dev/shm/nrpe_raid_c2babed0c4be41f6/timestamp-e737b99c29f1"
 
 input_msg="none"
 time_interval=43200
@@ -655,17 +851,21 @@ then
 fi
 
 time_now=$(date +%s)
-filetime=$(stat -c%Z $timestamp)
+filetime=$(stat -c%Y $timestamp)
 diffval=$((time_now-filetime))
 
 [[ -f $timestamp ]] && [[ ${diffval#-} -lt $time_interval ]] && checkallout
 rcode=$?
 
-#echo -n "time_now:"$time_now" filetime:"$filetime "time_now - filetime: "${diffval#-} "time_interval:"$time_interval
+if [[ -f $timestamp ]] && [[ $diffval -gt 172800 ]]
+then
+   echo -n "monitor data not update, write failed ?, try to update it, and warning once, time_now:$time_now filetime:$filetime time_now - filetime: ${diffval#-}"
+   update_failed=2
+fi
 
 if [[ ! -f $timestamp ]] || [[ ${diffval#-} -ge $time_interval ]]
 then
-    check_infrequ $input_msg > $timestamp
+    check_infrequ "$input_msg" > $timestamp
     rcode=$?
     if [[ -z $rcode ]]
     then
@@ -674,6 +874,12 @@ then
     echo >> $timestamp
     echo $rcode >> $timestamp && checkallout
 fi
+
+if [[ $update_failed -eq 2 ]]
+then
+    exit 2
+fi
+
 exit $rcode
 
 #### 2018
@@ -754,3 +960,12 @@ exit $rcode
 #### 22-09-28, Update master and slave mode for IBM ts4500
 #### 22-10-21, Add the new model storage monitor for GPFS
 #### 22-12-05, Fix the not warnning because the counter show the unit
+#### 23-02-13, Fix the tape lib bug
+#### 23-03-08, more error output for md34
+#### 23-03-10, Support the lenovo D3284 JBOD and the E-series SAN (E-series will switch to local in the future)
+#### 23-05-17, Monitor resliver and scrub log, fix the regex for match the IBM bad device
+#### 23-06-08, hpe monitor bug, not return error
+#### 24-05-28, when checkallout return bad value and output the error
+#### 24-06-13, Add seagate SAN monitor
+#### 24-07-09, log file not update , warning not work, fixed, update exos log file check
+#### 24-09-26, update for zdsms2
