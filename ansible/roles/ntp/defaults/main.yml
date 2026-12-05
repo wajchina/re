@@ -1,4 +1,5 @@
 ---
+# defaults file for ntp
 
 # Who is ntp server ?
 is_ntp_server: no

@@ -2,3 +2,6 @@
 
 - name: Import history
   ansible.builtin.import_tasks: history.yml
+
+- name: Import audit
+  ansible.builtin.import_tasks: audit.yml

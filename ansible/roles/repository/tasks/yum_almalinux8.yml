@@ -1,0 +1,131 @@
+---
+
+- name: yum_repository | Modify AlmaLinux-BaseOS repo
+  ansible.builtin.yum_repository:
+    name: baseos
+    description: AlmaLinux $releasever - BaseOS
+    file: almalinux
+    mirrorlist: https://mirrors.almalinux.org/mirrorlist/$releasever/baseos
+    enabled: no
+    gpgcheck: yes
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+  tags: yum_repository
+
+- name: yum_repository | Modify AlmaLinux-AppStream repo
+  ansible.builtin.yum_repository:
+    name: appstream
+    description: AlmaLinux $releasever - AppStream
+    file: almalinux
+    mirrorlist: https://mirrors.almalinux.org/mirrorlist/$releasever/appstream
+    enabled: no
+    gpgcheck: yes
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+  tags: yum_repository
+
+- name: yum_repository | Modify AlmaLinux-Extras repo
+  ansible.builtin.yum_repository:
+    name: extras
+    description: AlmaLinux $releasever - Extras
+    file: almalinux
+    mirrorlist: https://mirrors.almalinux.org/mirrorlist/$releasever/extras
+    enabled: no
+    gpgcheck: yes
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+  tags: yum_repository
+
+- name: yum_repository | Add Nexus AlmaLinux repositories with local_mirror_server
+  block:
+    - name: yum_repository | Add Nexus-AlmaLinux-BaseOS repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-baseos
+        description: Nexus AlmaLinux $releasever - BaseOS
+        file: nexus-almalinux
+        baseurl: http://{{ local_mirror_server }}/almalinux/$releasever/BaseOS/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+    - name: yum_repository | Add Nexus-AlmaLinux-AppStream repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-appstream
+        description: Nexus AlmaLinux $releasever - AppStream
+        file: nexus-almalinux
+        baseurl: http://{{ local_mirror_server }}/almalinux/$releasever/AppStream/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+    - name: yum_repository | Add Nexus-AlmaLinux-Extras repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-extras
+        description: Nexus AlmaLinux $releasever - Extras
+        file: nexus-almalinux
+        baseurl: http://{{ local_mirror_server }}/almalinux/$releasever/extras/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+  when: local_mirror_server_is_ready
+  tags: yum_repository
+
+- name: yum_repository | Add Nexus AlmaLinux repositories with public mirrors
+  block:
+    - name: yum_repository | Add Nexus-AlmaLinux-BaseOS repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-baseos
+        description: Nexus AlmaLinux $releasever - BaseOS
+        file: nexus-almalinux
+        baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/almalinux/$releasever/BaseOS/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+    - name: yum_repository | Add Nexus-AlmaLinux-AppStream repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-appstream
+        description: Nexus AlmaLinux $releasever - AppStream
+        file: nexus-almalinux
+        baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/almalinux/$releasever/AppStream/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+    - name: yum_repository | Add Nexus-AlmaLinux-Extras repo
+      ansible.builtin.yum_repository:
+        name: nexus-almalinux-extras
+        description: Nexus AlmaLinux $releasever - Extras
+        file: nexus-almalinux
+        baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/almalinux/$releasever/extras/$basearch/os/
+        enabled: yes
+        gpgcheck: yes
+        gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux
+  when: not local_mirror_server_is_ready
+  tags: yum_repository
+
+- name: yum_repository | Add Nexus-EPEL repo
+  ansible.builtin.yum_repository:
+    name: nexus-epel
+    description: Extra Packages for Enterprise Linux 8 - $basearch
+    file: nexus-epel
+    baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/8/Everything/$basearch
+    enabled: yes
+    gpgcheck: yes
+    gpgkey: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/RPM-GPG-KEY-EPEL-8
+  tags: yum_repository
+
+- name: yum_repository | Add Nexus-EPEL-Debug repo
+  ansible.builtin.yum_repository:
+    name: nexus-epel-debuginfo
+    description: Extra Packages for Enterprise Linux 8 - $basearch - Debug
+    file: nexus-epel
+    baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/8/Everything/$basearch/debug
+    enabled: yes
+    gpgcheck: yes
+    gpgkey: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/RPM-GPG-KEY-EPEL-8
+  tags: yum_repository
+
+- name: yum_repository | Add Nexus-EPEL-Source repo
+  ansible.builtin.yum_repository:
+    name: nexus-epel-source
+    description: Extra Packages for Enterprise Linux 8 - $basearch - Source
+    file: nexus-epel
+    baseurl: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/8/Everything/source/tree
+    enabled: no
+    gpgcheck: yes
+    gpgkey: http://{{ nexus_server }}:{{ nexus_port }}/repository/epel/RPM-GPG-KEY-EPEL-8
+  tags: yum_repository

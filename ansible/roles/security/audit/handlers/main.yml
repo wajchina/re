@@ -5,4 +5,9 @@
     name: rsyslog
     state: restarted
     enabled: yes
-  tags: audit, rsyslog
+
+- name: Restart auditd
+  ansible.builtin.service:
+    name: auditd
+    state: restarted
+    enabled: yes

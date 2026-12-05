@@ -5,11 +5,19 @@
     destfile: /etc/yum.conf
     state: present
     line: "exclude=kernel*,vdo,kmod-kvdo"
+  when: ansible_distribution in ["CentOS", "Rocky", "AlmaLinux"]
   tags: diy-package
 
-- name: Install diy packages
+- name: Install diy packages with package module
   ansible.builtin.package:
     name: "{{ diy_packages }}"
     state: present
-  when: diy_packages is defined and diy_packages != []
+  when: diy_packages is defined and diy_packages != [] and ansible_distribution in ["CentOS", "Rocky", "AlmaLinux"]
+  tags: diy-package
+
+- name: Install diy packages with apt module
+  ansible.builtin.apt:
+    name: "{{ diy_packages }}"
+    state: present
+  when: diy_packages is defined and diy_packages != [] and ansible_distribution in ["Ubuntu"]
   tags: diy-package

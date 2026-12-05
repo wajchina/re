@@ -4,26 +4,31 @@
   ansible.builtin.import_tasks: assert.yml
   run_once: yes
   delegate_to: localhost
+  tags: sysctl
 
 - name: Install requirements
   ansible.builtin.package:
     name: "{{ sysctl_requirements }}"
     state: present
+  tags: sysctl
 
 - name: Set vm.min_free_kbytes to 524288 for mem<=32G hosts
   ansible.builtin.set_fact:
     VM_MIN_FREE_KBYTES=524288
   when: ansible_memtotal_mb | int <= 32768
+  tags: sysctl
 
 - name: Set vm.min_free_kbytes to 1048576 for 32G<mem<=1T hosts
   ansible.builtin.set_fact:
     VM_MIN_FREE_KBYTES=1048576
   when: ansible_memtotal_mb | int >= 32768 and ansible_memtotal_mb | int <= 1048576
+  tags: sysctl
 
 - name: Set vm.min_free_kbytes to 2097152 for mem>1T hosts
   ansible.builtin.set_fact:
     VM_MIN_FREE_KBYTES=2097152
   when: ansible_memtotal_mb | int >= 1048576
+  tags: sysctl
 
 - name: Set sysctl vm.min_free_kbytes
   ansible.posix.sysctl:
@@ -32,6 +37,7 @@
     sysctl_set: "{{ sysctl_set }}"
     state: present
     reload: "{{ sysctl_reload }}"
+  tags: sysctl
 
 - name: Set sysctl setting
   ansible.posix.sysctl:
@@ -48,3 +54,4 @@
     - ansible_connection not in [ "container", "docker", "community.docker.docker" ]
   loop_control:
     label: "{{ item.name }}"
+  tags: sysctl

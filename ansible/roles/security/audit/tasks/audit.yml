@@ -1,0 +1,23 @@
+---
+
+- name: audit | Install auditd
+  ansible.builtin.package:
+    name:
+      - auditd
+    state: present
+  tags:
+    - audit
+
+- name: audit | Generate audit rules files
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    mode: '0640'
+    backup: yes
+  with_items:
+    - { src: 'etc/audit/rules.d/audit.rules', dest: '/etc/audit/rules.d/audit.rules' }
+    - { src: 'etc/audit/auditd.conf', dest: '/etc/audit/auditd.conf' }
+  notify:
+    - Restart auditd
+  tags:
+    - audit

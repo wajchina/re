@@ -113,3 +113,6 @@ ENV/
 
 # vim temporary files
 *.swp
+
+# Desktop Services Store
+.DS_Store

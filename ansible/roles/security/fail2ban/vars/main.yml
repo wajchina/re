@@ -1,0 +1,7 @@
+---
+
+_sshd_logpath:
+  default: /var/log/secure
+  Debian: /var/log/auth.log
+
+sshd_logpath: "{{ _sshd_logpath[ansible_os_family] | default(_sshd_logpath['default']) }}"

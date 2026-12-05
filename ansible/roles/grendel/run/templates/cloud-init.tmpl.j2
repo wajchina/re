@@ -1,6 +1,13 @@
-{% raw %}
+
 #cloud-config
 autoinstall:
+  early-commands:
+  - |
+    cat > /tmp/autoinstall_partition.sh << 'EOF'
+    {{ autoinstall_partition | indent(4) }}
+    EOF
+    chmod +x /tmp/autoinstall_partition.sh
+    /tmp/autoinstall_partition.sh
   apt:
     disable_components: []
     fallback: offline-install
@@ -11,19 +18,151 @@ autoinstall:
     layout: us
   locale:
     en_US.UTF-8
+  timezone: Asia/Shanghai
   identity:
-    hostname: "{{ .nic.FQDN }}"
-    username: ubuntu
-    password: "$6$exDY1mhS4KUYCE/2$zmn9ToZwTKLhCw.b4/b.ZRTIZM30JZ4QrOQ2aOXJ8yk96xpcCof0kxKwuX1kqLG/ygbJ1f8wxED22bTL4F46P0"
+    hostname: "{% raw %}{{ .nic.FQDN }}{% endraw %}"
+    username: {{ autoinstall_default_user_name}}
+    password: "{{ autoinstall_default_user_password }}"
   ssh:
-    allow-pw: no
+    allow-pw: yes
     install-server: yes
   user-data:
     disable_root: false
+    users:
+    - name: root
+      lock_passwd: false
+{% raw %}
+{{- with .rootpw }}
+      passwd: {{ . }}
+{{ end }}
+{% endraw %}
+      ssh_authorized_keys: {{ ssh_authorized_keys | selectattr('user', 'equalto', 'root') | map(attribute='key') | list }}
+      shell: /bin/bash
+  storage:
+    grub:
+      reorder_uefi: false
+    swap:
+      size: 0
+    config:
+    - type: disk
+      id: disk-0
+      ptable: gpt
+      path: /dev/drives1
+      wipe: superblock-recursive
+      grub_device: true
+    - type: partition
+      id: part-0
+      device: disk-0
+      size: 1MB
+      offset: 1MB
+      flag: bios_grub
+      preserve: false
+    - type: partition
+      id: part-3
+      device: disk-0
+      size: 1024MB
+      flag: bios_grub
+      wipe: superblock
+      grub_device: false
+      preserve: false
+    - type: partition
+      id: part-1
+      device: disk-0
+      size: 256MB
+      offset: 256MB
+      wipe: superblock
+      grub_device: true
+      flag: boot
+      preserve: false
+    - type: partition
+      id: part-2
+      device: disk-0
+      size: -1
+      preserve: false
+    - type: format
+      id: fs-boot
+      fstype: xfs
+      volume: part-3
+      preserve: false
+    - type: mount
+      id: mount-boot
+      device: fs-boot
+      path: /boot
+    - type: format
+      id: fs-boot-efi
+      fstype: fat32
+      lable: ESP
+      volume: part-1
+      preserve: false
+    - type: mount
+      id: mount-boot-efi
+      device: fs-boot-efi
+      path: /boot/efi
+    - name: rootvg
+      devices:
+       - part-2
+      preserve: false
+      type: lvm_volgroup
+      id: lvm_volgroup-rootvg
+    - name: root
+      volgroup: lvm_volgroup-rootvg
+      size: 50GB
+      wipe: superblock
+      preserve: false
+      type: lvm_partition
+      id: lvm_partition-root
+    - fstype: xfs
+      volume: lvm_partition-root
+      preserve: false
+      type: format
+      id: format-root
+    - name: swap
+      volgroup: lvm_volgroup-rootvg
+      size: 16GB
+      wipe: superblock
+      preserve: false
+      type: lvm_partition
+      id: lvm_partition-swap
+    - fstype: swap
+      volume: lvm_partition-swap
+      preserve: false
+      type: format
+      id: format-swap
+    - name: tmp
+      volgroup: lvm_volgroup-rootvg
+      size: -1
+      wipe: superblock
+      preserve: false
+      type: lvm_partition
+      id: lvm_partition-tmp
+    - fstype: xfs
+      volume: lvm_partition-tmp
+      preserve: false
+      type: format
+      id: format-tmp
+    - path: ''
+      device: format-swap
+      type: mount
+      id: mount-swap
+    - path: ''
+      device: format-swap
+      type: mount
+      id: mount-swap
+    - path: /
+      device: format-root
+      type: mount
+      id: mount-root
+    - path: /tmp
+      device: format-tmp
+      type: mount
+      id: mount-tmp
+{% raw %}
   late-commands:
-    - curl -X POST {{ .complete }}
+    - curtin in-target --target=/target -- bash -c "echo 'APT::Periodic::Update-Package-Lists \"0\";' > /etc/apt/apt.conf.d/20auto-upgrades"
+    - curtin in-target --target=/target -- bash -c "echo 'APT::Periodic::Unattended-Upgrade \"0\";' >> /etc/apt/apt.conf.d/20auto-upgrades"
 {{- with .rootpw }}
     - curtin in-target --target=/target -- usermod -p '{{ . }}' root
 {{ end }}
+    - curl -X POST {{ .complete }}
 
 {% endraw %}

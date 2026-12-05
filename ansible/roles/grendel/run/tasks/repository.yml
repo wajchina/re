@@ -98,7 +98,7 @@
 - name: repository | Umount the centos iso file
   ansible.posix.mount:
     path: "{{ grendel_volume }}/opt/os/{{ centos_repo_path }}"
-    state: unmounted
+    state: absent
   tags:
     - grendel_run
     - repository
@@ -106,7 +106,7 @@
 - name: repository | Umount the rocky iso file
   ansible.posix.mount:
     path: "{{ grendel_volume }}/opt/os/{{ rocky_repo_path }}"
-    state: unmounted
+    state: absent
   tags:
     - grendel_run
     - repository
@@ -114,7 +114,7 @@
 - name: repository | Umount the ubuntu iso file
   ansible.posix.mount:
     path: "{{ grendel_volume }}/opt/os/{{ ubuntu_repo_path }}"
-    state: unmounted
+    state: absent
   tags:
     - grendel_run
     - repository

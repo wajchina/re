@@ -9,20 +9,22 @@
     - install
 
 - name: install | Install Docker using proxy
-  ansible.builtin.package:
+  ansible.builtin.dnf:
     name: docker-ce
     state: latest
     enablerepo: "docker-ce-stable"
+    allowerasing: True
   environment: "{{ proxy_env }}"
   when: docker_using_proxy is defined and docker_using_proxy|bool == True
   tags:
     - install
 
 - name: install | Install Docker without proxy
-  ansible.builtin.package:
+  ansible.builtin.dnf:
     name: docker-ce
     state: latest
     enablerepo: "docker-ce-stable"
+    allowerasing: True
   when: docker_using_proxy is not defined or docker_using_proxy|bool == False
   tags:
     - install

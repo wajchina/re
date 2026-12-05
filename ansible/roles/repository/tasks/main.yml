@@ -18,3 +18,15 @@
   when: ansible_distribution == "Rocky" and ansible_distribution_major_version == "8"
   tags:
     - repository
+
+- name: Import almalinux 8 yum repository
+  ansible.builtin.import_tasks: yum_almalinux8.yml
+  when: ansible_distribution == "AlmaLinux" and ansible_distribution_major_version == "8"
+  tags:
+    - repository
+
+- name: Import ubuntu apt repository
+  ansible.builtin.import_tasks: apt_ubuntu.yml
+  when: ansible_distribution == "Ubuntu"
+  tags:
+    - repository

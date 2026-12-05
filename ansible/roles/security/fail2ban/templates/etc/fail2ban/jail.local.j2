@@ -8,6 +8,6 @@ ignoreip = 127.0.0.1
 enabled = true
 port = ssh
 action = iptables-multiport
-logpath = /var/log/secure
+logpath = {{ sshd_logpath }}
 maxretry = 6
 bantime = 1800

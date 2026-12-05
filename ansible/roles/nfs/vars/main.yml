@@ -1,0 +1,10 @@
+---
+
+_nfs_packages:
+  default: 
+    - nfs-utils
+  Debian:
+    - nfs-kernel-server
+
+nfs_packages: "{{ _nfs_packages[ansible_os_family] | default(_nfs_packages['default']) }}"
+

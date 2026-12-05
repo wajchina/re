@@ -33,6 +33,9 @@ kickstart_network: ""
 kickstart_ssh: ""
 kickstart_common: ""
 kickstart_diy: ""
+autoinstall_default_user_name: ubuntu
+autoinstall_default_user_password: ""
+autoinstall_partition: ""
 ## These are default values if we don't set in inputs/REGION
 ssh_authorized_keys: []
 

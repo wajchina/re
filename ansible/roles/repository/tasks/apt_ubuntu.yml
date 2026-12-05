@@ -1,0 +1,101 @@
+---
+
+- name: apt_repository | Ensure auto-updates are completely disabled
+  block:
+    - name: Disable via 20auto-upgrades
+      ansible.builtin.lineinfile:
+        path: /etc/apt/apt.conf.d/20auto-upgrades
+        regexp: "^APT::Periodic::Update-Package-Lists"
+        line: 'APT::Periodic::Update-Package-Lists "0";'
+        state: present
+
+    - name: Disable via 10periodic
+      ansible.builtin.lineinfile:
+        path: /etc/apt/apt.conf.d/10periodic
+        regexp: "^APT::Periodic::Update-Package-Lists"
+        line: 'APT::Periodic::Update-Package-Lists "0";'
+        state: present
+
+    - name: Also disable unattended-upgrade in both files
+      ansible.builtin.lineinfile:
+        path: "{{ item }}"
+        regexp: "^APT::Periodic::Unattended-Upgrade"
+        line: 'APT::Periodic::Unattended-Upgrade "0";'
+        state: present
+      loop:
+        - /etc/apt/apt.conf.d/20auto-upgrades
+        - /etc/apt/apt.conf.d/10periodic
+  tags: apt_repository
+
+- name: apt_repository | Backup and Delete /etc/apt/sources.list
+  block:
+    - name: Check if /etc/apt/sources.list is exist
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list
+      register: sources_list
+    - name: Backup /etc/apt/sources.list if it exists
+      ansible.builtin.copy:
+        src: /etc/apt/sources.list
+        dest: /etc/apt/sources.list.orig
+        remote_src: true
+      when: sources_list.stat.exists
+    - name: Delete /etc/apt/sources.list if it exists
+      ansible.builtin.file:
+        path: /etc/apt/sources.list
+        state: absent
+      when: sources_list.stat.exists
+  tags: apt_repository
+
+- name: apt_repository | Backup and Delete /etc/apt/sources.list.d/ubuntu.sources
+  block:
+    - name: Check if /etc/apt/sources.list.d/ubuntu.sources is exist
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list.d/ubuntu.sources
+      register: ubuntu_sources
+    - name: Backup /etc/apt/sources.list if it exists
+      ansible.builtin.copy:
+        src: /etc/apt/sources.list.d/ubuntu.sources
+        dest: /etc/apt/sources.list.d/ubuntu.sources.orig
+        remote_src: true
+      when: ubuntu_sources.stat.exists
+    - name: Delete /etc/apt/sources.list.d/ubuntu.sources if it exists
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/ubuntu.sources
+        state: absent
+      when: ubuntu_sources.stat.exists
+  tags: apt_repository
+
+- name: apt_repository | Add jammy repository into sources list
+  ansible.builtin.apt_repository:
+    filename: nexus.sources
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy main restricted universe multiverse
+    state: present
+  tags: apt_repository
+
+- name: apt_repository | Add jammy-updates repository into sources list
+  ansible.builtin.apt_repository:
+    filename: nexus.sources
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-updates main restricted universe multiverse
+    state: present
+  tags: apt_repository
+
+- name: apt_repository | Add jammy-backports repository into sources list
+  ansible.builtin.apt_repository:
+    filename: nexus.sources
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-backports main restricted universe multiverse
+    state: present
+  tags: apt_repository
+
+- name: apt_repository | Add jammy-security repository into sources list
+  ansible.builtin.apt_repository:
+    filename: nexus.sources
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-security main restricted universe multiverse
+    state: present
+  tags: apt_repository
+
+- name: apt_repository | Add focal-backports repository into sources list
+  ansible.builtin.apt_repository:
+    filename: nexus.sources
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ focal-backports main restricted universe multiverse
+    state: present
+  tags: apt_repository

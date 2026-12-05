@@ -5,4 +5,4 @@
 Environment="HTTP_PROXY=http://{{ proxy_server_port }}"
 Environment="HTTPS_PROXY=http://{{ proxy_server_port }}"
 Environment="FTP_PROXY=http://{{ proxy_server_port }}"
-Environment="NO_PROXY=http://{{ proxy_no_list }}"
+Environment="NO_PROXY={{ proxy_no_list }}"

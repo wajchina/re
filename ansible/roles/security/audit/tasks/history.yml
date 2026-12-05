@@ -5,14 +5,33 @@
     src: '{{ item.src }}'
     dest: '{{ item.dest }}'
     mode: '0644'
-    backup: yes
   with_items:
     - { src: 'etc/profile.d/history.sh.j2', dest: '/etc/profile.d/history.sh' }
-    - { src: 'etc/rsyslog.d/history.conf.j2', dest: '/etc/rsyslog.d/history.conf' }
+    - { src: 'etc/rsyslog.d/history.conf.j2', dest: '/etc/rsyslog.d/30-history.conf' }
     - { src: 'etc/logrotate.d/history.j2', dest: '/etc/logrotate.d/history' }
   notify:
     - Restart rsyslog
   tags:
-    - audit
     - history
-    - rsyslog
+
+- name: history | Create history log directory
+  ansible.builtin.file:
+    path: /var/log/history
+    state: directory
+    mode: '0755'
+    owner: syslog
+    group: syslog
+  when: ansible_distribution == "Ubuntu"
+  notify:
+    - Restart rsyslog
+  tags:
+    - history
+
+- name: history | Delete old history.conf
+  ansible.builtin.file:
+    path: /etc/rsyslog.d/history.conf
+    state: absent
+  notify:
+    - Restart rsyslog
+  tags:
+    - history

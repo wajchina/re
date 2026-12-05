@@ -7,7 +7,9 @@
   tags: nfs
 
 - name: Ensure NFS utilities are installed.
-  ansible.builtin.package: name=nfs-utils state=present
+  ansible.builtin.package: 
+    name: "{{ nfs_packages }}"
+    state: present
   tags: nfs
 
 - name: Ensure rpcbind is running as configured.

@@ -4,6 +4,7 @@
   ansible.builtin.import_tasks: assert.yml
   run_once: yes
   delegate_to: localhost
+  tags: ulimit
 
 - name: Set ulimit value
   community.general.pam_limits:
@@ -17,3 +18,4 @@
   loop: "{{ ulimit_items }}"
   loop_control:
     label: "{{ item.limit_item }}"
+  tags: ulimit
