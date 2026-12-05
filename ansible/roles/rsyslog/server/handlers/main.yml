@@ -1,0 +1,10 @@
+---
+
+- name: Restart rsyslog
+  community.docker.docker_container:
+    name: "{{ rsyslog_server_container }}"
+    restart: true
+  tags:
+    - rsyslog-server
+  vars:
+    ansible_python_interpreter: "/usr/bin/python3"

@@ -1,25 +1,48 @@
 ---
 
-- name: Import assert.yml
-  ansible.builtin.import_tasks: assert.yml
-  run_once: yes
-  delegate_to: localhost
+- name: Create /var/lib/rsyslog
+  block:
+    - name: Create /etc/tmpfiles.d/rsyslog.conf
+      ansible.builtin.copy:
+        dest: /etc/tmpfiles.d/rsyslog.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          # Managed by Ansible
+          d /var/lib/rsyslog 0750 syslog adm
+
+    - name: Create systemd-tmpfiles entries
+      ansible.builtin.command: systemd-tmpfiles --create
+      args:
+        creates: /var/lib/rsyslog
+  when: ansible_distribution == "Ubuntu"
+  notify:
+    - Restart rsyslog
+  tags:
+    - rsyslog-client
 
 - name: Uninstall conflicting systemd-logger
   ansible.builtin.package:
     name: systemd-logger
     state: absent
+  tags:
+    - rsyslog-client
 
 - name: Install rsyslog
   ansible.builtin.package:
     name: "{{ rsyslog_packages }}"
     state: "{{ rsyslog_package_state }}"
+  tags:
+    - rsyslog-client
 
 - name: Install additional rsyslog packages
   ansible.builtin.package:
     name: "rsyslog-{{ item }}"
     state: "{{ rsyslog_package_state }}"
   loop: "{{ rsyslog_features }}"
+  tags:
+    - rsyslog-client
 
 - name: Configuring default rsyslog
   ansible.builtin.template:
@@ -30,12 +53,16 @@
     - rsyslog_deploy_default_config
   notify:
     - Restart rsyslog
+  tags:
+    - rsyslog-client
 
 - name: Make configuration directory
   ansible.builtin.file:
     name: /etc/rsyslog.d/
     state: directory
     mode: "0755"
+  tags:
+    - rsyslog-client
 
 - name: Configuring rsyslog forward rule
   ansible.builtin.template:
@@ -46,6 +73,19 @@
     - not rsyslog_deploy_default_config
   notify:
     - Restart rsyslog
+  tags:
+    - rsyslog-client
+
+- name: Delete old rsyslog.d files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/rsyslog.d/99-forward.conf
+  notify:
+    - Restart rsyslog
+  tags:
+    - rsyslog-client
 
 - name: Configuring additional config files
   ansible.builtin.copy:
@@ -60,9 +100,13 @@
     - item.value.state | default('present') == 'present'
   notify:
     - Restart rsyslog
+  tags:
+    - rsyslog-client
 
 - name: Start and enable rsyslog
   ansible.builtin.service:
     name: "{{ rsyslog_service }}"
     state: started
     enabled: yes
+  tags:
+    - rsyslog-client

@@ -1,0 +1,39 @@
+---
+
+- name: assert | Test if rsyslog_server_image is set correctly
+  ansible.builtin.assert:
+    that:
+      - rsyslog_server_image is defined
+      - rsyslog_server_image is string
+      - rsyslog_server_image is not none
+    quiet: yes
+
+- name: assert | Test if rsyslog_server_version is set correctly
+  ansible.builtin.assert:
+    that:
+      - rsyslog_server_version is defined
+      - rsyslog_server_version is string
+      - rsyslog_server_version is not none
+    quiet: yes
+
+- name: assert | Test if rsyslog_server_container is set correctly
+  ansible.builtin.assert:
+    that:
+      - rsyslog_server_container is defined
+      - rsyslog_server_container is string
+      - rsyslog_server_container is not none
+    quiet: yes 
+
+- name: assert | Test if rsyslog_server_ports is set correctly
+  ansible.builtin.assert:
+    that:
+      - rsyslog_server_ports is defined
+      - rsyslog_server_ports is iterable
+    quiet: yes
+
+- name: assert | Test if rsyslog_server_forwards is set correctly
+  ansible.builtin.assert:
+    that:
+      - rsyslog_server_forwards is defined
+      - rsyslog_server_forwards is iterable
+    quiet: yes

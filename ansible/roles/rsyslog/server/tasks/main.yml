@@ -1,0 +1,13 @@
+---
+
+- name: Import assert.yml
+  ansible.builtin.import_tasks: assert.yml
+  run_once: yes
+  delegate_to: localhost
+  tags:
+    - rsyslog-server
+
+- name: Import rsyslog.yml
+  ansible.builtin.import_tasks: rsyslog.yml
+  tags:
+    - rsyslog-server

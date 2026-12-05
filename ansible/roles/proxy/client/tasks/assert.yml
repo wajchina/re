@@ -1,0 +1,27 @@
+---
+
+- name: assert | Test if os_environment is set correctly
+  ansible.builtin.assert:
+    that:
+      - os_environment is iterable
+    quiet: yes
+  when:
+    - os_environment is defined
+  tags:
+    - assert
+
+- name: assert | Test if item in os_environment is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.key is defined
+      - item.key is string
+      - item.key is regex("^[A-Za-z0-9-_.^]+$")
+      - item.value is defined
+      - item.value is string
+    quiet: yes
+  loop: "{{ os_environment }}"
+  when:
+    - os_environment is defined
+    - 
+  tags:
+    - assert

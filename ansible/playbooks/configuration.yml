@@ -43,14 +43,13 @@
     - auth/sudo
     - monitor/ganglia
     - monitor/nagios/client
-    - rsyslog
+    - rsyslog/client
     - security/package
-    - security/sshd
 
 - name: Playbooks | Run proxy_server configuration
   hosts: proxy_server
   roles:
-    - proxy
+    - proxy/server
 
 - name: Playbooks | Run mirror_server configuration
   hosts: mirror_server
@@ -77,10 +76,9 @@
     - auth/sudo
     - monitor/ganglia
     - monitor/nagios/client
-    - rsyslog
+    - rsyslog/client
     - network/nameserver
     - security/package
-    - security/sshd
 
 - name: Playbooks | Run computer infiniband configuration
   hosts: compute

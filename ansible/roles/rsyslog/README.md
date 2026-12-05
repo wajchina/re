@@ -1,6 +1,6 @@
 # rsyslog role
 ## Summary
-Build proxy server by squid
+Build rsyslog 
 ## Variables
 * rsyslog_receiver  
   configure a server to receive logs, set rsyslog_receiver to yes.

@@ -1,0 +1,11 @@
+---
+
+rsyslog_server_image: rsyslog/rsyslog-collector
+rsyslog_server_version: 2026-04
+rsyslog_server_container: rsyslog
+rsyslog_server_ports:
+  - "514:514/udp"
+  - "514:514/tcp"
+  - "2514:2514/tcp"
+  - "6514:6514/tcp"
+rsyslog_server_forwards: []

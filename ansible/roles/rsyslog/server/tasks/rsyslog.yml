@@ -1,0 +1,85 @@
+---
+
+- name: rsyslog-server | Pull docker image "{{ rsyslog_server_image }}"
+  community.docker.docker_image:
+    name: "{{ rsyslog_server_image }}:{{ rsyslog_server_version }}"
+    source: pull
+    state: present
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  tags:
+    - rsyslog-server
+
+- name: rsyslog-server | Create /opt/rsyslog directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  with_items:
+    - /opt/rsyslog
+    - /opt/rsyslog/etc
+    - /opt/rsyslog/etc/rsyslog.d
+    - /opt/rsyslog/var
+    - /opt/rsyslog/var/log
+  tags:
+    - rsyslog-server
+
+- name: rsyslog-server | Create /opt/rsyslog files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: touch
+    mode: "0440"
+  with_items:
+    - /opt/rsyslog/var/log/all-json.log
+    - /opt/rsyslog/var/log/all.log
+  tags:
+    - rsyslog-server
+
+- name: rsyslog-server | Generate rsyslog config files
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    mode: '0644'
+  with_items:
+    - { src: 'etc/rsyslog.conf.j2', dest: '/opt/rsyslog/etc/rsyslog.conf' }
+    - { src: 'etc/rsyslog.d/01-main-queue.conf.j2', dest: '/opt/rsyslog/etc/rsyslog.d/01-main-queue.conf' }
+    - { src: 'etc/rsyslog.d/10-collector.conf.j2', dest: '/opt/rsyslog/etc/rsyslog.d/10-collector.conf' }
+    - { src: 'etc/rsyslog.d/80-file-output.conf.j2', dest: '/opt/rsyslog/etc/rsyslog.d/80-file-output.conf' }
+  notify:
+    - Restart rsyslog
+  tags:
+    - rsyslog-server
+
+- name: rsyslog-server | Create rsyslog container
+  community.docker.docker_container:
+    name: "{{ rsyslog_server_container }}"
+    image: "{{ rsyslog_server_image }}:{{ rsyslog_server_version }}"
+    state: started
+    recreate: true
+    restart: true
+    restart_policy: "always"
+    published_ports: "{{ rsyslog_server_ports }}"
+    env:
+      ENABLE_UDP: "on"
+      ENABLE_TCP: "on"
+      ENABLE_RELP: "on"
+      ENABLE_TLS: "off"
+      WRITE_ALL_FILE: "off"
+      WRITE_JSON_FILE: "off"
+      RSYSLOG_HOSTNAME: "{{ inventory_hostname }}"
+    volumes:
+      - /etc/hosts:/etc/hosts:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+      - /opt/rsyslog/var/log/all.log:/var/log/all.log
+      - /opt/rsyslog/var/log/all-json.log:/var/log/all-json.log
+      - /opt/rsyslog/etc/rsyslog.d:/etc/rsyslog.d
+      - /opt/rsyslog/etc/rsyslog.conf:/etc/rsyslog.conf
+  tags:
+    - rsyslog-server
+  vars:
+    ansible_python_interpreter: "/usr/bin/python3"
+  register: container_result
+  retries: 3
+  delay: 5
+  until: container_result is succeeded
