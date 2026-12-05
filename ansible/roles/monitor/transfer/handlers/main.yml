@@ -1,0 +1,12 @@
+---
+# handlers file for transfer
+
+- name: Restart filebeat
+  ansible.builtin.service:
+    name: filebeat
+    state: restarted
+
+- name: Restart monit
+  ansible.builtin.service:
+    name: monit
+    state: restarted

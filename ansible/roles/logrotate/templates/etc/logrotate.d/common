@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+/var/log/xt/*.log {
+    size 50M
+    rotate 5
+    missingok
+    compress
+    delaycompress
+    notifempty
+    copytruncate
+}

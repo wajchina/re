@@ -1,0 +1,14 @@
+---
+
+- name: Import assert.yml
+  ansible.builtin.import_tasks: assert.yml
+  run_once: yes
+  delegate_to: localhost
+  tags:
+    - lustre-client
+
+- name: Import ubuntu.yml
+  ansible.builtin.import_tasks: ubuntu.yml
+  when: ansible_distribution == "Ubuntu"
+  tags:
+    - lustre-client

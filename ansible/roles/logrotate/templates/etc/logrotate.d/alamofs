@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+
+/var/log/alamofs/*.log {
+    sharedscripts
+    size 50M
+    rotate 5
+    missingok
+    compress
+    delaycompress
+    notifempty
+    postrotate
+        /usr/bin/killall -HUP alamofs >/dev/null 2>&1 || true
+        /usr/bin/killall -HUP alamod >/dev/null 2>&1 || true
+    endscript
+}

@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+/var/log/metaview/*.log {
+    rotate 5
+    size 500M
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

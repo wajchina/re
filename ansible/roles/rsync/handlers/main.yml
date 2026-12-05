@@ -1,0 +1,6 @@
+---
+- name: Restart rsync service
+  ansible.builtin.service:
+    name: "{{ rsync_service }}"
+    state: restarted
+  tags: rsync

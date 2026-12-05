@@ -1,0 +1,7 @@
+{{ ansible_managed | comment }}
+
+{% if security_access_local is defined %}
+{% for item in security_access_local %}
+{{ item }}
+{% endfor %}
+{% endif %}

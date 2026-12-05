@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+
+# NOTE: global directives only. Never add a Match block to this file:
+# a Match block extends to the end of the file and silently swallows
+# every directive that follows. Access whitelists (sshd_matches) are
+# appended to the end of /etc/ssh/sshd_config instead.
+
+KbdInteractiveAuthentication yes
+PubkeyAuthentication no

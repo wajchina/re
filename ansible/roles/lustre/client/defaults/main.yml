@@ -1,0 +1,11 @@
+---
+
+slash_replace_char: ""
+
+lustre_lnet_networks: ""
+
+lustre_maps: []
+
+lustre_required_kernel: ""
+
+lustre_required_package_debs: []

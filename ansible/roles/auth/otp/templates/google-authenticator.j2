@@ -1,0 +1,4 @@
+{{ ansible_managed | comment }}
+
+auth [success=1 default=ignore] pam_access.so accessfile={{ otp_accessfile_path }}
+auth required pam_google_authenticator.so nullok secret={{ otp_secret_path }}

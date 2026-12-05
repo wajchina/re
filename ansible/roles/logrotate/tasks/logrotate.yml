@@ -1,0 +1,37 @@
+---
+
+- name: Generate logrotate configuration files
+  ansible.builtin.template:
+    src: "etc/logrotate.d/{{ item }}"
+    dest: "/etc/logrotate.d/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ logrotate_logrotate_d_files }}"
+  notify: Restart logrotate
+  tags:
+    - logrotate
+
+- name: Remove conflicting ceph logrotate config
+  ansible.builtin.file:
+    path: /etc/logrotate.d/ceph
+    state: absent
+  tags:
+    - logrotate
+
+- name: Configure journald log size limits
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/journald.conf
+    regexp: '^#?\s*{{ item.key }}='
+    line: "{{ item.key }}={{ item.value }}"
+    state: present
+    backup: yes
+    backrefs: no
+  loop:
+    - { key: 'SystemMaxUse', value: '2G' }
+    - { key: 'SystemKeepFree', value: '5G' }
+  notify:
+    - Restart systemd-journald
+  tags:
+    - logrotate
+    - systemd-journald

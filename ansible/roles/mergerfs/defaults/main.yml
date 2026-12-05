@@ -1,0 +1,8 @@
+---
+
+slash_replace_char: ""
+
+mergerfs_maps: []
+
+mergerfs_required_package_debs:
+  - "{{ extra_packages_url }}/deb/mergerfs_2.40.2.ubuntu-jammy_amd64.deb"

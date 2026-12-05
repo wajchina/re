@@ -1,0 +1,9 @@
+---
+
+otp_secret_path: "/share/otp/${USER}/.google_authenticator"
+otp_accessfile_path: "/etc/security/access-local.conf"
+
+security_access_local:
+  - "-:ALL:ALL"
+
+sshd_matches: ""

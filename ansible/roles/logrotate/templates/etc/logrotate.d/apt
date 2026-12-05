@@ -1,0 +1,19 @@
+{{ ansible_managed | comment }}
+
+/var/log/apt/term.log {
+    monthly
+    rotate 12
+    compress
+    missingok
+    notifempty
+    create 644 root root
+}
+
+/var/log/apt/history.log {
+    monthly
+    rotate 12
+    compress
+    missingok
+    notifempty
+    create 644 root root
+}

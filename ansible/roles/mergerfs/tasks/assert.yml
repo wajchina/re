@@ -1,0 +1,100 @@
+---
+
+- name: assert | Test if slash_replace_char is set correctly
+  ansible.builtin.assert:
+    that:
+      - slash_replace_char is defined
+      - slash_replace_char is string
+      - slash_replace_char | length in [ 0, 1 ]
+    quiet: yes
+
+- name: assert | Test if mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - mergerfs_maps is iterable
+    quiet: yes
+  when:
+    - mergerfs_maps is defined
+
+- name: assert | Test if item in mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.mountpoint is defined
+      - item.mountpoint is string
+    quiet: yes
+  loop: "{{ mergerfs_maps }}"
+  loop_control:
+    label: "{{ item.mountpoint }}"
+  when:
+    - mergerfs_maps is defined
+    - item.state is undefined or (item.state is defined and item.state == "present")
+
+- name: assert | Test if item name in mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.name is string
+      - item.name is regex("^[A-Za-z0-9-_.^]+$")
+    quiet: yes
+  loop: "{{ mergerfs_maps }}"
+  loop_control:
+    label: "{{ item.mountpoint }}"
+  when:
+    - mergerfs_maps is defined
+    - item.name is defined
+
+- name: assert | Test if item.state in mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.mountpoint is defined
+      - item.mountpoint is string
+    quiet: yes
+  loop: "{{ mergerfs_maps }}"
+  loop_control:
+    label: "{{ item.mountpoint }}"
+  when:
+    - mergerfs_maps is defined
+    - item.state is defined and item.state == "absent"
+
+- name: assert | Test if options item in mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.options is iterable
+    quiet: yes
+  loop: "{{ mergerfs_maps }}"
+  loop_control:
+    label: "{{ item.mountpoint }}"
+  when:
+    - mergerfs_maps is defined
+    - item.options is defined
+    - item.state is undefined or (item.state is defined and item.state == "present")
+
+- name: assert | Test if dependencies item in mergerfs_maps is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.dependencies is iterable
+    quiet: yes
+  loop: "{{ mergerfs_maps }}"
+  loop_control:
+    label: "{{ item.mountpoint }}"
+  when:
+    - mergerfs_maps is defined
+    - item.dependencies is defined
+    - item.state is undefined or (item.state is defined and item.state == "present")
+
+- name: assert | Test if mergerfs_required_package_debs is set correctly
+  ansible.builtin.assert:
+    that:
+      - mergerfs_required_package_debs is defined
+      - mergerfs_required_package_debs is iterable
+    quiet: yes
+
+- name: assert | Test if item in mergerfs_required_package_debs is set correctly
+  ansible.builtin.assert:
+    that:
+      - item is string
+    quiet: yes
+  loop: "{{ mergerfs_required_package_debs }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - mergerfs_required_package_debs is defined

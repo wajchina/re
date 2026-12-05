@@ -1,0 +1,14 @@
+---
+
+- name: kernel | Install kernel packages with apt module
+  ansible.builtin.apt:
+    name: "{{ kernel_packages }}"
+    state: present
+  when: kernel_packages is defined and kernel_packages != []
+
+- name: kernel | Hold kernel package to present from auto update
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  with_items: "{{ kernel_packages }}"
+  when: kernel_packages is defined and kernel_packages != []

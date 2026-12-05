@@ -1,0 +1,16 @@
+---
+
+_ga_requirements:
+  default: 
+    - google-authenticator
+  Debian:
+    - libpam-google-authenticator
+
+ga_requirements: "{{ _ga_requirements[ansible_os_family] | default(_ga_requirements['default']) }}"
+
+_sshd_service:
+  default: sshd
+  Debian: ssh
+
+sshd_service_name: "{{ _sshd_service[ansible_os_family] | default(_sshd_service['default']) }}"
+

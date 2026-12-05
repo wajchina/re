@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+/var/log/bioflow*.log {
+    rotate 5
+    size 50M
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

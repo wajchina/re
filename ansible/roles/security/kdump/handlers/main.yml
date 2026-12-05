@@ -1,0 +1,4 @@
+---
+
+- name: Update GRUB config
+  ansible.builtin.command: update-grub

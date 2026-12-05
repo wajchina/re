@@ -1,0 +1,164 @@
+--[[
+{{ ansible_managed | comment }}
+--]]
+
+-- Chisel description
+description = "Show a log of file transfer using scp, rsync or sftp"
+short_description = "File transfer log"
+category = "misc"
+
+-- Imports and globals
+require "common"
+
+-- Chisel argument list
+args = {}
+
+-- Files list (key=FULL FILENAME, value=ACCUMULATED READ SIZE)
+filetable = {}
+
+-- Argument notification callback
+function on_set_arg(name, val)
+    return true
+end
+
+
+-------------------------------------------------------------------------------
+-- Initialization callbacks
+-------------------------------------------------------------------------------
+function on_init()
+    -- request the fields that we need
+    fdatetime = chisel.request_field("evt.datetime")
+    fdir = chisel.request_field("evt.dir")
+    fetype = chisel.request_field("evt.type")
+    ferawres = chisel.request_field("evt.rawres")
+    feinfo = chisel.request_field("evt.info")
+    fusername = chisel.request_field("user.name")
+    floginname = chisel.request_field("user.loginname")
+    fuseruid = chisel.request_field("user.uid")
+    floginuid = chisel.request_field("user.loginuid")
+    ffdname = chisel.request_field("fd.name")
+    ffdtype = chisel.request_field("fd.type")
+    fpenv = chisel.request_field("proc.env")
+    fpcwd = chisel.request_field("proc.cwd")
+    fpvpgid = chisel.request_field("proc.vpgid")
+    fpcmdline = chisel.request_field("proc.cmdline")
+
+    system_dir_filter = "not (fd.name startswith /bin/ or " ..
+                             "fd.name startswith /sbin/ or " ..
+                             "fd.name startswith /boot/ or " ..
+                             "fd.name startswith /etc/ or " ..
+                             "fd.name startswith /var/lib/sss/ or " ..
+                             "fd.name startswith /lib/ or " ..
+                             "fd.name startswith /lib64/ or " ..
+                             "fd.name startswith /usr/bin/ or " ..
+                             "fd.name startswith /usr/sbin/ or " ..
+                             "fd.name startswith /usr/share/ or " ..
+                             "fd.name startswith /usr/lib/ or " ..
+                             "fd.name startswith /usr/lib64/)"
+
+    ignored_file_filter = "not (fd.name=/dev/null or " ..
+                               "fd.name=/proc/filesystems)"
+
+    proc_filter = "(proc.name=scp or " ..
+                   "proc.name=rsync or " ..
+                   "proc.name=sftp-server)"
+
+    evt_filter = "evt.type in (execve, open, read, write, close, exit_group) and " ..
+                 "evt.failed=false and " ..
+                 "evt.dir=<"
+
+    filters = system_dir_filter .. " and " ..
+              ignored_file_filter .. " and " ..
+              proc_filter .. " and " ..
+              evt_filter
+
+    -- set the filter
+    chisel.set_filter(filters)
+
+    return true
+end
+
+function on_capture_start()
+    print("start logging...")
+    return true
+end
+
+-------------------------------------------------------------------------------
+-- Event callback
+-------------------------------------------------------------------------------
+function on_event()
+    local etype = evt.field(fetype)
+    local dir = evt.field(fdir)
+    -- FIXME username and loginname sometimes don't work, maybe related to IPA
+    -- local username = evt.field(fusername)
+    -- local loginname = evt.field(floginname)
+    local useruid = evt.field(fuseruid)
+    local loginuid = evt.field(floginuid)
+    local fdname = evt.field(ffdname)
+    local rawres = evt.field(ferawres)
+    local fdtype = evt.field(ffdtype)
+    local info = evt.field(feinfo)
+    local datetime = evt.field(fdatetime)
+    local penv = evt.field(fpenv)
+    local pcwd = evt.field(fpcwd)
+    local pvpgid = evt.field(fpvpgid)
+    local pcmdline = evt.field(fpcmdline)
+
+    -- FIXME need better way to get client ip
+    local t = {}
+    for k, v in string.gmatch(penv, "([^%s]+)=([^%s]+)") do
+        t[k] = v
+    end
+    local ssh_client = t["SSH_CLIENT"]
+
+    if etype == "execve" then
+        print(datetime, useruid, loginuid, ssh_client, etype, fdtype, info)
+        return true
+    end
+
+    if filetable[fpvpgid] == nil and (etype == "read" or etype == "write") then
+        filetable[fpvpgid] = {}
+    end
+
+    if etype == "read" or etype == "write" then
+        if fdname ~= nil and fdname ~= "" then
+            if filetable[fpvpgid][fdname] == nil then
+                filetable[fpvpgid][fdname] = {}
+                filetable[fpvpgid][fdname]['size'] = rawres
+                filetable[fpvpgid][fdname]['etype'] = etype
+            else
+                filetable[fpvpgid][fdname]['size'] = filetable[fpvpgid][fdname]['size'] + rawres
+            end
+        end
+        return true
+    end
+
+    if etype == "close" then
+        if fdname ~= nil and fdname ~= "" and filetable[fpvpgid][fdname] ~= nil then
+            print(datetime, useruid, loginuid, ssh_client, etype, fdtype,
+                  fdname, string.format("[%s %s bytes]", filetable[fpvpgid][fdname]['etype'], filetable[fpvpgid][fdname]['size']))
+            filetable[fpvpgid][fdname] = nil
+        end
+        return true
+    end
+
+    if etype == "exit_group" then
+        filetable[fpvpgid] = nil
+        return true
+    end
+
+    print(datetime, useruid, loginuid, ssh_client, etype, fdtype,
+          fdname, string.format("[cwd=%s, cmd=%s]", pcwd, pcmdline))
+
+    return true
+end
+
+
+-------------------------------------------------------------------------------
+-- End of capture
+-------------------------------------------------------------------------------
+function on_capture_end(ts_s, ts_ns, delta)
+    print('End logging.')
+
+    return true
+end

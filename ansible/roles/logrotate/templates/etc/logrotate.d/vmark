@@ -1,0 +1,14 @@
+{{ ansible_managed | comment }}
+
+/var/log/vmark/vmlauncher/*/*.log
+/var/log/vmark/vmlauncher/*/*/*.log
+/var/log/vmark/vmlauncher/*/*/*/*.log
+/var/log/vmark/vmark/*.log {
+    rotate 5
+    size 50M
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

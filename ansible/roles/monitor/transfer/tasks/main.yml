@@ -1,0 +1,80 @@
+---
+# tasks file for transfer
+
+- name: Import assert.yml
+  ansible.builtin.import_tasks:
+    file: assert.yml
+  run_once: true
+  delegate_to: localhost
+  tags: transfer
+
+- name: Install sysdig packages
+  ansible.builtin.package:
+    name: "{{ sysdig_packages }}"
+    state: present
+  tags: transfer
+
+- name: Start and enable monit
+  ansible.builtin.service:
+    name: monit
+    state: started
+    enabled: yes
+  tags: transfer
+
+- name: Create /opt/sysdig/chisels/ repository directory
+  ansible.builtin.file:
+    path: /opt/sysdig/chisels/
+    state: directory
+  tags: transfer
+
+- name: Configure /opt/sysdig/chisels/file_transfer_log.lua
+  ansible.builtin.template:
+    src: file_transfer_log.lua.j2
+    dest: /opt/sysdig/chisels/file_transfer_log.lua
+    mode: "0644"
+  notify:
+    - Restart monit
+  tags: transfer
+
+- name: Configure /etc/monit/conf.d/sysdig_file_trans
+  ansible.builtin.template:
+    src: sysdig_file_trans.j2
+    dest: /etc/monit/conf.d/sysdig_file_trans
+    mode: "0644"
+  notify:
+    - Restart monit
+  tags: transfer
+
+- name: Install Filebeat package from a remote URL
+  block:
+    - name: Download the Filebeat package
+      ansible.builtin.get_url:
+        url: "{{ filebeat_package_url}}"
+        dest: /tmp/filebeat.deb
+        mode: '0644'
+    - name: Install the downloaded Filebeat package
+      ansible.builtin.apt:
+        deb: /tmp/filebeat.deb
+        state: present
+    - name: Cleanup the downloaded Filebeat package
+      ansible.builtin.file:
+        path: /tmp/filebeat.deb
+        state: absent
+  tags: transfer
+
+- name: Configure /etc/filebeat/filebeat.yml
+  ansible.builtin.template:
+    src: filebeat.yml.j2
+    dest: /etc/filebeat/filebeat.yml
+    mode: "0600"
+  notify:
+    - Restart filebeat
+  tags: transfer
+
+- name: Start and enable filebeat
+  ansible.builtin.service:
+    name: filebeat
+    state: started
+    enabled: yes
+  tags: transfer
+

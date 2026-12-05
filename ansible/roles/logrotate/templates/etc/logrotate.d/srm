@@ -1,0 +1,17 @@
+{{ ansible_managed | comment }}
+
+/var/log/srm/*.*.* {
+    maxsize 50M
+    daily
+    maxage 7
+    compress
+    delaycompress
+    olddir /var/log/srm/rotate
+    copytruncate
+    missingok
+    notifempty
+    postrotate
+        /usr/bin/find /var/log/srm/rotate -mtime +7 -delete
+        /usr/bin/find /var/log/srm/rotate -size 0 -delete
+    endscript
+}

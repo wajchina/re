@@ -1,0 +1,14 @@
+{{ ansible_managed | comment }}
+
+/var/log/ganesha/*.log {
+    su root root
+    rotate 15
+    size 2G
+    copytruncate
+    dateext
+    compress
+    delaycompress
+    missingok
+    notifempty
+    dateformat _%Y%m%d_%s
+}

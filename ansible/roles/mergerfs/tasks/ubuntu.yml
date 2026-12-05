@@ -1,0 +1,172 @@
+---
+
+- name: mergerfs | Check package installation status
+  ansible.builtin.shell: |
+    dpkg-query -W -f='${db:Status-Abbrev}' "{{ item }}" 2>/dev/null || echo "no"
+  register: package_status
+  loop: "{{ mergerfs_required_package_debs | 
+           map('basename') | 
+           map('regex_replace', '([^_]+)_.*\\.deb$', '\\1') | 
+           list }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: false
+  check_mode: no
+  tags:
+    - mergerfs
+    - mergerfs-check
+
+- name: mergerfs | Determine which packages need to be downloaded
+  ansible.builtin.set_fact:
+    packages_to_download: >-
+      {{ mergerfs_required_package_debs |
+         zip(package_status.results) |
+         rejectattr('1.stdout', 'search', '^ii ') |
+         map('first') |
+         list }}
+  when: package_status is defined
+  register: packages_check
+  tags:
+    - mergerfs
+
+- name: mergerfs | Install missing packages
+  block:
+    - name: Create temporary directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: "_mergerfs"
+      register: temp_dir
+    
+    - name: Download packages
+      ansible.builtin.get_url:
+        url: "{{ item }}"
+        dest: "{{ temp_dir.path }}/{{ item | basename }}"
+        mode: '0644'
+      loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      register: download_result
+      retries: 3
+      delay: 5
+    
+    - name: Install packages
+      ansible.builtin.apt:
+        deb: "{{ temp_dir.path }}/{{ item | basename }}"
+        state: present
+      loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+      loop_control:
+        label: "{{ item | basename }}"
+    
+  always:
+    - name: Cleanup temporary directory
+      ansible.builtin.file:
+        path: "{{ temp_dir.path }}"
+        state: absent
+      when: temp_dir is defined
+      ignore_errors: yes
+  
+  when: 
+    - package_status is defined
+    - packages_check.ansible_facts.packages_to_download | length > 0
+  tags:
+    - mergerfs
+
+- name: mergerfs | Stop mergerfs mount service
+  ansible.builtin.systemd_service:
+    name: "mergerfs-{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.service"
+    state: stopped
+    enabled: no
+  ignore_errors: true
+  with_items: '{{ mergerfs_maps }}'
+  when:
+    - item.state is defined
+    - item.state == "absent"
+  tags:
+    - mergerfs
+
+- name: mergerfs | Configure mergerfs_maps
+  block:
+
+    - name: configure map
+      ansible.builtin.template:
+        src: mergerfs-template.service.j2
+        dest: /etc/systemd/system/mergerfs-{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.service
+        mode: "0644"
+      loop: "{{ mergerfs_maps }}"
+      loop_control:
+        label: "{{ item.mountpoint }}"
+      register: mergerfs_templates
+      when:
+        - item.state is not defined or (item.state is defined and item.state == "present")
+
+    - name: cleanup maps that should not exist
+      ansible.builtin.file:
+        path: /etc/systemd/system/mergerfs-{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.service
+        state: absent
+      loop: "{{ mergerfs_maps }}"
+      loop_control:
+        label: "/etc/systemd/system/mergerfs-{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.service"
+      when:
+        - item.state is defined
+        - item.state == "absent"
+
+    - name: create mountpoints
+      ansible.builtin.file:
+        path: "{{ item.mountpoint }}"
+        state: directory
+      loop: "{{ mergerfs_maps }}"
+      loop_control:
+        label: "{{ item.mountpoint }}"
+      when:
+        - item.state is not defined or (item.state is defined and item.state == "present")
+        - item.mountpoint != "/-"
+  when:
+    - mergerfs_maps is defined and mergerfs_maps is not none 
+  tags:
+    - mergerfs
+    - mergerfs-config
+
+- name: mergerfs | Just force systemd to reread configs (2.4 and above)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  tags:
+    - mergerfs
+
+- name: mergerfs | Start mergerfs mount service
+  ansible.builtin.systemd_service:
+    name: "mergerfs-{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.service"
+    state: started
+    enabled: yes
+  ignore_errors: true
+  with_items: '{{ mergerfs_maps }}'
+  when:
+    - item.state is not defined or (item.state is defined and item.state == "present")
+  tags:
+    - mergerfs
+
+- name: mergerfs | Collect changed mergerfs services
+  ansible.builtin.set_fact:
+    changed_service_names: >-
+      {{
+        (mergerfs_templates | default({})).results | default([])
+        | selectattr('changed')
+        | selectattr('dest', 'defined')
+        | map(attribute='dest')
+        | map('basename')
+        | list
+      }}
+  when: mergerfs_templates is defined
+  tags:
+    - mergerfs
+
+- name: mergerfs | Reload changed mergerfs service
+  ansible.builtin.systemd_service:
+    name: "{{ service_name }}"
+    state: reloaded
+  ignore_errors: yes
+  loop: "{{ changed_service_names | default([]) }}"
+  loop_control:
+    loop_var: service_name
+  when: changed_service_names is defined and changed_service_names | length > 0
+  tags:
+    - mergerfs

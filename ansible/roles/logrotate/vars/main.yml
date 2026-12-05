@@ -1,0 +1,39 @@
+---
+
+logrotate_logrotate_d_files:
+    - achelous
+    - alamofs
+    - alternatives
+    - anna-bioflow
+    - apport
+    - apt
+    - bioflow
+    - bootlog
+    - ceph-common
+    - chrony
+    - common
+    - diamond
+    - dpkg
+    - etcd
+    - ganesha
+    - haagent
+    - harbor
+    - metahunter_logrotate
+    - metaview
+    - munge
+    - ntp
+    - opensm
+    - poros-master
+    - poros-notice
+    - poros-slave
+    - rsyslog
+    - slurmctld
+    - slurmd
+    - slurmdbd
+    - srm
+    - syslog
+    - ufw
+    - unattended-upgrades
+    - vmark
+    - xtagent
+    - xtorsvr

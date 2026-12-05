@@ -1,0 +1,75 @@
+---
+
+- name: kdump | Update apt cache
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
+- name: kdump | Install kdump-tools packages
+  ansible.builtin.apt:
+    name:
+      - kexec-tools
+      - kdump-tools
+      - linux-crashdump
+    state: present
+
+- name: kdump | Enable kdump
+  ansible.builtin.lineinfile:
+    path: /etc/default/kdump-tools
+    regexp: '^USE_KDUMP='
+    line: 'USE_KDUMP=1'
+    state: present
+
+- name: kdump | Set kdump coredir
+  ansible.builtin.lineinfile:
+    path: /etc/default/kdump-tools
+    regexp: '^KDUMP_COREDIR='
+    line: 'KDUMP_COREDIR="{{ kdump_coredir }}"'
+    state: present
+
+- name: kdump | Set makedump args
+  ansible.builtin.lineinfile:
+    path: /etc/default/kdump-tools
+    regexp: '^MAKEDUMP_ARGS='
+    line: 'MAKEDUMP_ARGS="{{ makedump_args }}"'
+    state: present
+
+- name: kdump | Check if crashkernel parameter exists in GRUB config
+  ansible.builtin.shell: grep -q "crashkernel=" /etc/default/grub.d/kdump-tools.cfg || echo "not_found"
+  register: grub_check
+  changed_when: false
+
+- name: kdump | Add crashkernel parameter to GRUB config
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub.d/kdump-tools.cfg
+    regexp: '^GRUB_CMDLINE_LINUX_DEFAULT="'
+    line: 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT crashkernel={{ crashkernel_memory }}"'
+    backrefs: yes
+  when: grub_check.stdout == "not_found"
+  notify: Update GRUB config
+
+- name: kdump | Update crashkernel parameter in GRUB config
+  ansible.builtin.replace:
+    path: /etc/default/grub.d/kdump-tools.cfg
+    regexp: 'crashkernel=[^ "]*'
+    replace: 'crashkernel={{ crashkernel_memory }}'
+  when: grub_check.stdout != "not_found"
+  notify: Update GRUB config
+
+- name: kdump | Enable and start kdump-tools service
+  ansible.builtin.systemd:
+    name: kdump-tools
+    enabled: yes
+    state: started
+
+- name: kdump | Show kdump status
+  ansible.builtin.shell: kdump-config show
+  register: kdump_status
+  changed_when: false
+
+- name: kdump | Assert kdump is ready
+  ansible.builtin.assert:
+    that:
+      - kdump_status.stdout | lower is search("current state:.*ready to kdump")
+    success_msg: "kdump is ready"
+    fail_msg: "kdump is NOT ready, output: {{ kdump_status.stdout }}"

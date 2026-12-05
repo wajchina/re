@@ -1,0 +1,19 @@
+---
+
+- name: assert | Test logstash_servers
+  ansible.builtin.assert:
+    that:
+      - logstash_servers is defined
+      - logstash_servers is iterable
+    quiet: true
+
+- name: assert | Test item in logstash_servers
+  ansible.builtin.assert:
+    that:
+      - item is defined
+      - item is string
+      - item is not none
+    quiet: true
+  loop: "{{ logstash_servers }}"
+  loop_control:
+    label: "{{ item }}"

@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+
+/var/log/ceph-bioflow/*.log {
+    su root root
+    rotate 5
+    size 3G
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

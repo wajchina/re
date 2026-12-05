@@ -1,0 +1,5 @@
+{{ ansible_managed | comment }}
+
+CHECK PROCESS file_trans MATCHING '/usr/bin/sysdig -c /opt/sysdig/chisels/file_transfer_log.lua --unbuffered'
+  start = "/bin/sh -c '/usr/bin/nohup /usr/bin/sysdig -c /opt/sysdig/chisels/file_transfer_log.lua --unbuffered >> /var/log/file_transfer.log &'"
+  stop = "/bin/sh -c '/usr/bin/pkill -f /usr/bin/sysdig'"

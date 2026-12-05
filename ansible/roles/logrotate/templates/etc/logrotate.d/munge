@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+/var/log/munge/munged.log {
+    rotate 1
+    size 100k
+    copytruncate
+    compress
+    nodelaycompress
+    missingok
+    notifempty
+}

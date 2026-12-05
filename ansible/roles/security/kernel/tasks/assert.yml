@@ -1,0 +1,8 @@
+---
+
+- name: assert | Test if kernel_packages is set correctly
+  ansible.builtin.assert:
+    that:
+      - kernel_packages is defined
+      - kernel_packages is iterable
+    quiet: yes

@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+
+/var/log/apport.log {
+    daily
+    rotate 7
+    compress
+    delaycompress
+    notifempty
+    missingok
+}

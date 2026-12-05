@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+
+/var/log/xtoragent.log {
+    su root root
+    size 50M
+    rotate 5
+    missingok
+    compress
+    delaycompress
+    notifempty
+    copytruncate
+}

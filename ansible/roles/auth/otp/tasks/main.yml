@@ -1,0 +1,75 @@
+---
+
+- name: Install google-authenticator
+  ansible.builtin.package:
+    name: "{{ ga_requirements }}"
+    state: present
+  tags: google-authenticator
+
+- name: Generate /etc/pam.d/google-authenticator
+  ansible.builtin.template:
+    src: google-authenticator.j2
+    dest: /etc/pam.d/google-authenticator
+    mode: "0644"
+  tags: google-authenticator
+
+- name: Generate /etc/security/access-local.conf
+  ansible.builtin.template:
+    src: access-local.conf.j2
+    dest: /etc/security/access-local.conf
+    mode: "0644"
+  tags: google-authenticator
+
+# Rocky/AlmaLinux/CentOS 7 do not ship this directory by default
+- name: Ensure /etc/ssh/sshd_config.d exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: google-authenticator
+
+- name: Updating /etc/pam.d/sshd file for 2FA
+  ansible.builtin.lineinfile:
+    dest: /etc/pam.d/sshd
+    backup: yes
+    insertafter: '(^@include\s+common-auth|^auth\s+substack\s+password-auth)'
+    line: "{{ item.line }}"
+  with_items:
+    - { line: '@include google-authenticator' }
+  tags: google-authenticator
+
+- name: Generate /etc/ssh/sshd_config.d/00-otp.conf
+  ansible.builtin.template:
+    src: 00-otp.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-otp.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify:
+    - Reload sshd
+  tags: google-authenticator
+
+- name: Configure sshd access whitelist (Match block at end of main config)
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    block: "{{ sshd_matches | trim }}"
+    marker: "# {mark} ANSIBLE MANAGED sshd_matches"
+    backup: yes
+    validate: /usr/sbin/sshd -t -f %s
+  when: sshd_matches | default('') | trim | length > 0
+  notify:
+    - Reload sshd
+  tags: google-authenticator
+
+- name: Ensure sshd_config includes sshd_config.d drop-ins
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf'
+    line: "Include /etc/ssh/sshd_config.d/*.conf"
+    insertbefore: BOF
+    backup: yes
+    validate: /usr/sbin/sshd -t -f %s
+  notify:
+    - Reload sshd
+  tags: google-authenticator

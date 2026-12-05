@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+/var/log/resmon/resmon.log /var/log/poros/poros-master.log {
+    rotate 5
+    size 50M
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

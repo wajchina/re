@@ -1,0 +1,206 @@
+---
+
+- name: lustre-client | Check if supported kernel
+  ansible.builtin.set_fact:
+    lustre_supported_kernel: "{{ ansible_kernel == lustre_required_kernel }}"
+  tags:
+    - lustre-client
+    - lustre-check
+  when: lustre_required_kernel is defined and lustre_required_kernel is not none
+
+- name: lustre-client | Install and configure Lustre client
+  when: lustre_supported_kernel
+  block:
+
+    - name: lustre-client | Check package installation status
+      ansible.builtin.apt:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ lustre_required_package_debs | 
+              map('basename') | 
+              map('regex_replace', '([^_]+)_.*\\.deb$', '\\1') | 
+              list }}"
+      loop_control:
+        label: "{{ item }}"
+      check_mode: no
+      changed_when: false
+      register: package_status
+      ignore_errors: true
+      tags:
+        - lustre-client
+        - lustre-check
+
+    - name: lustre-client | Determine which packages need to be downloaded
+      ansible.builtin.set_fact:
+        packages_to_download: >
+          {{ [] if not package_status is defined or 
+                package_status.results is undefined
+            else
+            (lustre_required_package_debs |
+              zip(package_status.results) |
+              selectattr('1.failed', 'equalto', true) |
+              map('first') |
+              list) +
+            (lustre_required_package_debs |
+              zip(package_status.results) |
+              selectattr('1.failed', 'equalto', false) |
+              selectattr('1.changed', 'equalto', true) |
+              map('first') |
+              list) }}
+      when: package_status is defined
+      register: packages_check
+      tags:
+        - lustre-client
+
+    - name: lustre-client | Install missing packages
+      block:
+        - name: Create temporary directory
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: "_lustre"
+          register: temp_dir
+        
+        - name: Download packages
+          ansible.builtin.get_url:
+            url: "{{ item }}"
+            dest: "{{ temp_dir.path }}/{{ item | basename }}"
+            mode: '0644'
+          loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+          loop_control:
+            label: "{{ item | basename }}"
+          register: download_result
+          retries: 3
+          delay: 5
+        
+        - name: Install packages
+          ansible.builtin.apt:
+            deb: "{{ temp_dir.path }}/{{ item | basename }}"
+            state: present
+          loop: "{{ packages_check.ansible_facts.packages_to_download }}"
+          loop_control:
+            label: "{{ item | basename }}"
+        
+      always:
+        - name: Cleanup temporary directory
+          ansible.builtin.file:
+            path: "{{ temp_dir.path }}"
+            state: absent
+          when: temp_dir is defined
+          ignore_errors: yes
+      
+      when: 
+        - package_status is defined
+        - packages_check.ansible_facts.packages_to_download | length > 0
+      tags:
+        - lustre-client
+
+    - name: lustre-client | configure lustre_maps
+      block:
+
+        - name: configure map
+          ansible.builtin.template:
+            src: mount.j2
+            dest: /etc/systemd/system/{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.mount
+            mode: "0644"
+          loop: "{{ lustre_maps }}"
+          loop_control:
+            label: "{{ item.mountpoint }}"
+          when:
+            - item.state is not defined or (item.state is defined and item.state == "present")
+
+        - name: cleanup maps that should not exist
+          ansible.builtin.file:
+            path: /etc/systemd/system/{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.mount
+            state: absent
+          loop: "{{ lustre_maps }}"
+          loop_control:
+            label: "/etc/systemd/system/{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.mount"
+          when:
+            - item.state is defined
+            - item.state == "absent"
+
+        - name: create mountpoints
+          ansible.builtin.file:
+            path: "{{ item.mountpoint }}"
+            state: directory
+          loop: "{{ lustre_maps }}"
+          loop_control:
+            label: "{{ item.mountpoint }}"
+          when:
+            - item.state is not defined or (item.state is defined and item.state == "present")
+            - item.mountpoint != "/-"
+      when:
+        - lustre_maps is defined and lustre_maps is not none 
+      tags:
+        - lustre-client
+
+    - name: lustre-client | bring up LNet manually (no systemd)
+      when: 
+        - lustre_lnet_networks is defined
+        - lustre_lnet_networks | length > 0
+      block:
+
+        - name: configure LNet networks in /etc/modprobe.d/lustre.conf
+          ansible.builtin.copy:
+            dest: /etc/modprobe.d/lustre.conf
+            content: |
+              # Ansible managed
+              options lnet networks="{{ lustre_lnet_networks }}"
+            mode: "0644"
+
+        - name: load LNet kernel modules
+          ansible.builtin.shell: |
+            modprobe lnet
+            modprobe ksocklnd
+          changed_when: false
+          args:
+            executable: /bin/bash
+
+        - name: configure LNet (read modprobe options)
+          ansible.builtin.command: lnetctl lnet configure
+          register: lnet_configure
+          changed_when: lnet_configure.rc == 0
+          failed_when: false
+
+        - name: verify LNet NIDs
+          ansible.builtin.command: lctl list_nids
+          register: lnet_nids
+          changed_when: false
+
+        - name: debug LNet NIDs
+          ansible.builtin.debug:
+            var: lnet_nids.stdout_lines
+      tags:
+        - lustre-client
+        - lustre-lnet
+
+    - name: lustre-client | Stop lustre mount service
+      ansible.builtin.systemd_service:
+        name: "{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.mount"
+        state: stopped
+        enabled: no
+      ignore_errors: true
+      with_items: '{{ lustre_maps }}'
+      when:
+        - item.state is defined
+        - item.state == "absent"
+      tags:
+        - lustre-client
+
+    - name: lustre-client | Just force systemd to reread configs (2.4 and above)
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      tags:
+        - lustre-client
+
+    - name: lustre-client | Start lustre mount service
+      ansible.builtin.systemd_service:
+        name: "{{ item.name | default(item.mountpoint) | regex_replace('^/', '') | regex_replace('/', slash_replace_char) }}.mount"
+        state: started
+        enabled: yes
+      ignore_errors: true
+      with_items: '{{ lustre_maps }}'
+      when:
+        - item.state is not defined or (item.state is defined and item.state == "present")
+      tags:
+        - lustre-client

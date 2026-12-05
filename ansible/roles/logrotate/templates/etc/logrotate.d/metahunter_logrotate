@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+
+/var/log/metahunter/*.log {
+    sharedscripts
+    size 50M
+    rotate 5
+    missingok
+    compress
+    delaycompress
+    notifempty
+    postrotate
+        /usr/bin/killall -HUP metahunter >/dev/null 2>&1 || true
+        /usr/bin/killall -HUP metascanner >/dev/null 2>&1 || true
+    endscript
+}

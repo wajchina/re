@@ -1,0 +1,6 @@
+---
+
+crashkernel_memory: "2G-128G:512M,128G-:4G"
+kdump_enabled: true
+kdump_coredir: "/var/crash"
+makedump_args: "-c -d 31"

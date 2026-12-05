@@ -1,0 +1,7 @@
+---
+
+- name: Reload sshd
+  ansible.builtin.service:
+    name: "{{ sshd_service_name }}"
+    state: reloaded
+  tags: google-authenticator

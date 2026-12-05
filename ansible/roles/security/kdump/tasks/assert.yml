@@ -1,0 +1,32 @@
+---
+
+- name: assert | Test if crashkernel_memory is set correctly
+  ansible.builtin.assert:
+    that:
+      - crashkernel_memory is defined
+      - crashkernel_memory is string
+      - crashkernel_memory is not none
+    quiet: yes
+
+- name: assert | Test if kdump_enabled is set correctly
+  ansible.builtin.assert:
+    that:
+      - kdump_enabled is defined
+      - kdump_enabled | type_debug == "bool"
+    quiet: yes
+
+- name: assert | Test if kdump_coredir is set correctly
+  ansible.builtin.assert:
+    that:
+      - kdump_coredir is defined
+      - kdump_coredir is string
+      - kdump_coredir is not none
+    quiet: yes
+
+- name: assert | Test if makedump_args is set correctly
+  ansible.builtin.assert:
+    that:
+      - makedump_args is defined
+      - makedump_args is string
+      - makedump_args is not none
+    quiet: yes

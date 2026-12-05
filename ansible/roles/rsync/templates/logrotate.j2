@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+
+{{ rsync_log_directory }}/rsync.log {
+    {{ rsync_logrotate_interval | default('monthly') }}
+    missingok
+    rotate {{ rsync_logrotate_count | default('120') }}
+    notifempty
+    compress
+    delaycompress
+    nocreate
+}

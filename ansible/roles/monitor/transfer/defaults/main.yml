@@ -1,0 +1,13 @@
+---
+# defaults file for transfer
+
+# A list of logstash servers
+logstash_servers: []
+
+# sysdig required packages
+sysdig_packages:
+  - sysdig
+  - monit
+
+# filebeat package url
+filebeat_package_url: "https://artifacts.elastic.co/downloads/beats/filebeat/filebeat-9.2.2-amd64.deb"

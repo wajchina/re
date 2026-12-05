@@ -1,0 +1,25 @@
+{{ ansible_managed | comment }}
+
+/var/log/ceph/*.log {
+    # 属主须与 Ceph 守护进程运行用户一致：
+    #   - root 运行(如容器化 cephadm): 保持下面的 root:root
+    #   - 传统部署守护进程以 ceph 用户运行且日志属 ceph:ceph:
+    #         改为  su root ceph  +  create 640 ceph ceph
+    su root root
+    size 500M
+    rotate 5
+    create 644 root root
+    compress
+    delaycompress
+    missingok
+    notifempty
+    dateext
+    dateformat _%Y%m%d_%s
+    sharedscripts
+    postrotate
+        # SIGHUP(-1) 让所有 Ceph 守护进程重开日志文件；进程未运行时静默退出
+        /usr/bin/killall -q -1 ceph-mon ceph-mgr ceph-mds ceph-osd ceph-fuse radosgw rbd-mirror cephfs-mirror rbd-nbd 2>/dev/null \
+            || /usr/bin/pkill -1 -x "ceph-mon|ceph-mgr|ceph-mds|ceph-osd|ceph-fuse|radosgw|rbd-mirror|cephfs-mirror|rbd-nbd" 2>/dev/null \
+            || true
+    endscript
+}
