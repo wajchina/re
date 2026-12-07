@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+
+{{ rsync_log_directory | default('/var/log') }}/rsync.log {
+    daily
+    maxsize 50M
+    rotate 30
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

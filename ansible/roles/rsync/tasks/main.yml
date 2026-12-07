@@ -38,12 +38,6 @@
     - Restart rsync service
   tags: rsync
 
-- name: Push out logrotate configuration for rsync
-  ansible.builtin.template:
-    dest: "/etc/logrotate.d/{{ rsync_service }}"
-    src: logrotate.j2
-  tags: rsync
-
 - name: Place systemd override
   block:
     - name: create /etc/systemd/system/{{ rsync_service }}.service.d
