@@ -7,6 +7,7 @@
 /var/log/daemon
 /var/log/secure
 /var/log/spooler
+/var/log/messages
 {
     maxsize 50M
     rotate 5
