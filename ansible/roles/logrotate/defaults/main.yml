@@ -1,0 +1,35 @@
+---
+
+# logrotate: /etc/logrotate.d files to deploy.
+# Site-specific values are defined in site inventory (inputs/<site>/inventory/group_vars/).
+
+# Files for every host running this role, regardless of OS.
+# Role-level defaults for distro-owned log files; sites may override.
+logrotate_logrotate_d_common:
+  - alternatives
+  - bootlog
+  - chrony
+
+# Extra files for the host's own inventory group.
+# Define it in group_vars/<group> (or host_vars/<host>), e.g.
+#   group_vars/rsync_server:
+#     logrotate_logrotate_d_files:
+#       - rsync
+# A host in several groups gets the value of the most specific one,
+# since same-named inventory variables are overridden, not merged.
+logrotate_logrotate_d_files: []
+
+# Extra files by OS family or family + major version.
+# Role-level defaults for distro-owned log files; sites may override or extend.
+# Keys are matched against ansible_os_family and
+# ansible_os_family ~ '-' ~ ansible_distribution_major_version.
+logrotate_logrotate_d_os:
+  Debian:
+    - apport
+    - apt
+    - dpkg
+    - rsyslog
+    - ufw
+    - unattended-upgrades
+  RedHat:
+    - syslog

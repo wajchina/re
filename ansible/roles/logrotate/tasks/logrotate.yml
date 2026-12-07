@@ -1,5 +1,16 @@
 ---
 
+- name: Compute logrotate files for this host (common + per-group + per-OS)
+  ansible.builtin.set_fact:
+    logrotate_host_files: "{{ (logrotate_logrotate_d_common
+      + (logrotate_logrotate_d_files | default([]))
+      + (logrotate_logrotate_d_os
+          | dict2items
+          | selectattr('key', 'in', [ansible_os_family, ansible_os_family ~ '-' ~ ansible_distribution_major_version])
+          | map(attribute='value') | flatten)) | unique }}"
+  tags:
+    - logrotate
+
 - name: Generate logrotate configuration files
   ansible.builtin.template:
     src: "etc/logrotate.d/{{ item }}"
@@ -7,7 +18,7 @@
     owner: root
     group: root
     mode: '0644'
-  loop: "{{ logrotate_logrotate_d_files }}"
+  loop: "{{ logrotate_host_files }}"
   notify: Restart logrotate
   tags:
     - logrotate

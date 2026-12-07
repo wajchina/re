@@ -1,8 +1,19 @@
 ---
 
+- name: assert | Test if logrotate_logrotate_d_common is set correctly
+  ansible.builtin.assert:
+    that:
+      - logrotate_logrotate_d_common is iterable
+    quiet: yes
+
 - name: assert | Test if logrotate_logrotate_d_files is set correctly
   ansible.builtin.assert:
     that:
-      - logrotate_logrotate_d_files is defined
       - logrotate_logrotate_d_files is iterable
+    quiet: yes
+
+- name: assert | Test if logrotate_logrotate_d_os is set correctly
+  ansible.builtin.assert:
+    that:
+      - logrotate_logrotate_d_os is mapping
     quiet: yes
