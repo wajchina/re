@@ -1,6 +1,6 @@
 ---
 
-audit_rules: ｜
+audit_rules: |
   -a always,exit -F arch=b64 -S execve -F key=command_rule
   -a always,exit -F arch=b64 -S unlink,unlinkat -F key=delete_rule
   -a always,exit -F arch=b64 -S renameat,renameat2 -F key=move_rule
