@@ -1,0 +1,54 @@
+---
+
+- name: assert | Warn when auth role is not in the play
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: auth_pass_* is not defined (the auth role is not part of this
+      play), so passwd falls back to the stock system defaults 99999/0/7
+      ({{ inventory_hostname }}). If /etc/login.defs is already hardened, set
+      passwd_max_days / passwd_min_days / passwd_warn_age explicitly to keep
+      the existing root account in sync.
+  when: auth_pass_max_days is not defined
+  tags: passwd
+
+- name: assert | Validate root password hash
+  ansible.builtin.assert:
+    that:
+      - passwd_rotate_root_password is defined
+      - passwd_rotate_root_password | string | length > 0
+      - (passwd_rotate_root_password | string) is match('^\$(6|5|y)\$')
+    fail_msg: >-
+      passwd_rotate_root_password must be a pre-hashed crypt value, never
+      plaintext: $6$ (sha512), $5$ (sha256) or $y$ (yescrypt).
+      It defaults to root_password; override it in group_vars/host_vars to rotate.
+      Generate: openssl passwd -6
+    quiet: true
+  tags: passwd
+
+- name: assert | Validate password aging variables
+  ansible.builtin.assert:
+    that:
+      - item.value | string | length > 0
+      - (item.value | string) is match('^\d+$')
+      - (item.value | int) >= (item.min | int)
+    fail_msg: '{{ item.name }} must be an integer >= {{ item.min }}, got "{{ item.value }}".'
+    quiet: true
+  loop:
+    - { name: passwd_max_days, value: '{{ passwd_max_days }}', min: 1 }
+    - { name: passwd_min_days, value: '{{ passwd_min_days }}', min: 0 }
+    - { name: passwd_warn_age, value: '{{ passwd_warn_age }}', min: 0 }
+  loop_control:
+    label: '{{ item.name }}'
+  tags: passwd
+
+- name: assert | Validate password aging consistency
+  ansible.builtin.assert:
+    that:
+      - passwd_min_days | int < passwd_max_days | int
+      - passwd_warn_age | int < passwd_max_days | int
+    fail_msg: >-
+      passwd_min_days ({{ passwd_min_days }}) and passwd_warn_age
+      ({{ passwd_warn_age }}) must both be less than passwd_max_days
+      ({{ passwd_max_days }}).
+    quiet: true
+  tags: passwd

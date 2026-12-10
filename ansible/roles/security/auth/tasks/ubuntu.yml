@@ -1,0 +1,124 @@
+---
+
+# A '*.~' backup is created only when a file actually changes. login.defs is
+# edited by five tasks in a row, so it gets a single baseline copy instead of
+# five identical ones (see the first login.defs task below).
+#
+# The three PAM files are written from whole-file content variables defined per
+# group or host (auth_pam_common_auth / auth_pam_common_account /
+# auth_pam_common_password). A host that does not define them keeps the
+# distribution default stack and is never touched here: the local PAM layouts
+# differ too much (pam-auth-update, libpam-ldap, sssd) for one generated stack,
+# so each site's stack is written out explicitly and reviewed as a whole.
+
+- name: auth | Ensure libpam-pwquality is installed
+  ansible.builtin.package:
+    name: libpam-pwquality
+    state: present
+  when: auth_pam_common_password is defined
+
+# login.defs is touched by three tasks below (and three times inside the loop),
+# and every changed write would leave its own copy. Only the first write keeps
+# the backup: that one holds the untouched original, the rest would only hold
+# intermediate states.
+- name: auth | Set password aging in login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    backup: '{{ item.backup }}'
+    regexp: '^{{ item.key }}\s'
+    line: '{{ item.key }}    {{ item.value }}'
+  loop:
+    - { key: 'PASS_MAX_DAYS', value: '{{ auth_pass_max_days }}', backup: true }
+    - { key: 'PASS_MIN_DAYS', value: '{{ auth_pass_min_days }}', backup: false }
+    - { key: 'PASS_WARN_AGE', value: '{{ auth_pass_warn_age }}', backup: false }
+  loop_control:
+    label: '{{ item.key }}'
+
+# The two marker tasks below do not keep a backup: they only add comment lines,
+# and by then the baseline copy already exists.
+- name: auth | Mark login.defs aging as ansible-managed (begin)
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^# (BEGIN )?ANSIBLE MANAGED \(roles/security/auth\)$'
+    line: '# BEGIN ANSIBLE MANAGED (roles/security/auth)'
+    insertbefore: '^PASS_MAX_DAYS\s'
+
+- name: auth | Mark login.defs aging as ansible-managed (end)
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    line: '# END ANSIBLE MANAGED (roles/security/auth)'
+    insertafter: '^PASS_WARN_AGE\s'
+
+# pam_faillock creates /run/faillock itself on first use (mode 0755), so the
+# module does not depend on this task. It is kept for the audit role: the
+# "-w /run/faillock/" watch in the compliance rules fails to load while the
+# directory does not exist, and auditd starts before anyone has logged in.
+# Creating it up front also tightens the mode to 0700.
+- name: auth | Ensure faillock tally directory exists
+  ansible.builtin.file:
+    path: /run/faillock
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: auth_pam_common_auth is defined
+
+# /run is a tmpfs and Ubuntu's libpam-modules ships no tmpfiles.d entry for
+# /run/faillock (unlike RHEL), so after a reboot the directory comes back only
+# on the first login - too late for auditd, which starts at boot and fails to
+# load the "-w /run/faillock/" watch from the compliance rules. This snippet
+# makes systemd-tmpfiles create it early on every boot; it also resets an
+# existing directory to this mode each boot, so it does not drift from the
+# file task above.
+- name: auth | Create /run/faillock on every boot via tmpfiles.d
+  ansible.builtin.copy:
+    content: |
+      # Ansible managed (roles/security/auth) - do not edit by hand.
+      d /run/faillock 0700 root root -
+    dest: /etc/tmpfiles.d/faillock.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: auth_pam_common_auth is defined
+
+- name: auth | Write common-auth from the group/host content
+  ansible.builtin.copy:
+    content: "{{ auth_pam_common_auth }}"
+    dest: /etc/pam.d/common-auth
+    backup: yes
+    owner: root
+    group: root
+    mode: '0644'
+  when: auth_pam_common_auth is defined
+
+- name: auth | Write common-account from the group/host content
+  ansible.builtin.copy:
+    content: "{{ auth_pam_common_account }}"
+    dest: /etc/pam.d/common-account
+    backup: yes
+    owner: root
+    group: root
+    mode: '0644'
+  when: auth_pam_common_account is defined
+
+- name: auth | Write common-password from the group/host content
+  ansible.builtin.copy:
+    content: "{{ auth_pam_common_password }}"
+    dest: /etc/pam.d/common-password
+    backup: yes
+    owner: root
+    group: root
+    mode: '0644'
+  when: auth_pam_common_password is defined
+
+- name: auth | Configure TMOUT session timeout
+  ansible.builtin.copy:
+    backup: yes
+    content: |
+      # This file is managed by Ansible (roles/security/auth).
+      # Manual changes will be overwritten.
+      # auto logout on idle session
+      export TMOUT={{ auth_tmout }}
+      readonly TMOUT
+    dest: /etc/profile.d/tmout.sh
+    mode: '0644'

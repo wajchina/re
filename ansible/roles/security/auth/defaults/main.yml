@@ -1,0 +1,21 @@
+---
+
+# Password complexity enforced through pam_pwquality in /etc/pam.d/common-password.
+auth_pwquality_retry: 3
+auth_pwquality_minlen: 8
+auth_pwquality_dcredit: -1
+auth_pwquality_ucredit: -1
+auth_pwquality_ocredit: -1
+auth_pwquality_lcredit: -1
+
+# Password aging written to /etc/login.defs (applies to accounts created later).
+auth_pass_max_days: 90
+auth_pass_min_days: 1
+auth_pass_warn_age: 7
+
+# Account lockout enforced by pam_faillock in common-auth / common-account.
+auth_faillock_deny: 5
+auth_faillock_unlock_time: 600
+
+# Idle session timeout in seconds, exported through /etc/profile.d/tmout.sh.
+auth_tmout: 600

@@ -1,0 +1,27 @@
+---
+
+# Root password for already-installed hosts.
+#
+# root_password (group_vars/all) is the PXE install baseline consumed by the
+# grendel role. This variable is the runtime password used to rotate existing
+# hosts. It defaults to the install baseline; to rotate, override this variable
+# only (group_vars or host_vars), leaving the install baseline untouched.
+#
+# Must be a pre-hashed crypt value, never plaintext: $6$ (sha512),
+# $5$ (sha256) or $y$ (yescrypt). Generate with: openssl passwd -6.
+# NOTE: the user module writes the hash straight into /etc/shadow and does NOT
+# go through pam_pwquality, so the assert below only checks the hash format,
+# not the source password's complexity. Generate the source password to meet
+# the complexity policy (minlen 8, four character classes) by construction.
+passwd_rotate_root_password: "{{ root_password | default('') }}"
+
+# Password aging applied to root with chage. Values follow the auth role's
+# login.defs settings (auth_pass_*) so the existing root account matches newly
+# created accounts; if the auth role is not part of the play, fall back to the
+# stock system defaults (99999/0/7).
+#
+# Note: login.defs only affects accounts created afterwards, so aging for the
+# existing root account must be set here.
+passwd_max_days: "{{ auth_pass_max_days | default(99999) }}"
+passwd_min_days: "{{ auth_pass_min_days | default(0) }}"
+passwd_warn_age: "{{ auth_pass_warn_age | default(7) }}"

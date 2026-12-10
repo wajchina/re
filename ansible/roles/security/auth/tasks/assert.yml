@@ -1,0 +1,169 @@
+---
+
+- name: assert | Report skipped platform
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the auth role only implements Ubuntu; skipping hardening on
+      {{ ansible_distribution | default('unknown') }} ({{ inventory_hostname }}).
+  when: ansible_distribution != "Ubuntu"
+  tags: auth
+
+- name: assert | Validate positive policy variables
+  ansible.builtin.assert:
+    that:
+      - item.value | string | length > 0
+      - (item.value | string) is match('^\d+$')
+      - (item.value | int) >= (item.min | int)
+      - item.max is not defined or (item.value | int) <= (item.max | int)
+    fail_msg: >-
+      {{ item.name }} = "{{ item.value }}" is out of range (min {{ item.min }}{% if item.max is defined %}, max {{ item.max }}{% endif %}).
+    quiet: true
+  loop:
+    - { name: auth_pwquality_retry, value: '{{ auth_pwquality_retry }}', min: 1 }
+    - { name: auth_pwquality_minlen, value: '{{ auth_pwquality_minlen }}', min: 1 }
+    - { name: auth_pass_max_days, value: '{{ auth_pass_max_days }}', min: 1 }
+    - { name: auth_pass_min_days, value: '{{ auth_pass_min_days }}', min: 0 }
+    - { name: auth_pass_warn_age, value: '{{ auth_pass_warn_age }}', min: 0 }
+    - { name: auth_faillock_deny, value: '{{ auth_faillock_deny }}', min: 1 }
+    - { name: auth_faillock_unlock_time, value: '{{ auth_faillock_unlock_time }}', min: 1, max: 604800 }
+    - { name: auth_tmout, value: '{{ auth_tmout }}', min: 1, max: 86400 }
+  loop_control:
+    label: '{{ item.name }}'
+  tags: auth
+
+- name: assert | Validate pwquality credit variables
+  ansible.builtin.assert:
+    that:
+      - item.value | string | length > 0
+      - (item.value | string) is match('^-?\d+$')
+    fail_msg: '{{ item.name }} must be an integer, got "{{ item.value }}".'
+    quiet: true
+  loop:
+    - { name: auth_pwquality_dcredit, value: '{{ auth_pwquality_dcredit }}' }
+    - { name: auth_pwquality_ucredit, value: '{{ auth_pwquality_ucredit }}' }
+    - { name: auth_pwquality_ocredit, value: '{{ auth_pwquality_ocredit }}' }
+    - { name: auth_pwquality_lcredit, value: '{{ auth_pwquality_lcredit }}' }
+  loop_control:
+    label: '{{ item.name }}'
+  tags: auth
+
+- name: assert | Validate password aging consistency
+  ansible.builtin.assert:
+    that:
+      - auth_pass_min_days | int < auth_pass_max_days | int
+      - auth_pass_warn_age | int < auth_pass_max_days | int
+    fail_msg: >-
+      auth_pass_min_days ({{ auth_pass_min_days }}) and auth_pass_warn_age
+      ({{ auth_pass_warn_age }}) must both be less than auth_pass_max_days
+      ({{ auth_pass_max_days }}).
+    quiet: true
+  tags: auth
+
+# The PAM stacks are not generated: each site writes the whole file content into
+# group_vars or host_vars (auth_pam_common_auth / auth_pam_common_account /
+# auth_pam_common_password) because the layouts differ (pam-auth-update,
+# libpam-ldap, sssd). A host that defines none of the three keeps the
+# distribution default stack and ubuntu.yml leaves /etc/pam.d alone, so a mixed
+# state is always a configuration mistake and is refused here.
+- name: assert | Require all PAM content variables or none
+  ansible.builtin.assert:
+    that:
+      - auth_pam_common_auth is defined
+      - auth_pam_common_account is defined
+      - auth_pam_common_password is defined
+    fail_msg: >-
+      auth_pam_common_auth / auth_pam_common_account / auth_pam_common_password
+      must be defined together or not at all on {{ inventory_hostname }}; a
+      partial definition would rewrite one PAM phase and leave the others.
+    quiet: true
+  when: >-
+    auth_pam_common_auth is defined or auth_pam_common_account is defined or
+    auth_pam_common_password is defined
+  tags: auth
+
+- name: assert | Validate PAM content variables
+  ansible.builtin.assert:
+    that:
+      - item.content | string | trim | length > 0
+      - "'pam_unix.so' in (item.content | string)"
+      - "'pam_deny.so' in (item.content | string)"
+    fail_msg: >-
+      {{ item.name }} is empty or does not contain both pam_unix.so and
+      pam_deny.so; refusing to write {{ item.path }} on {{ inventory_hostname }}.
+    quiet: true
+  loop:
+    - { name: auth_pam_common_auth, path: /etc/pam.d/common-auth, content: '{{ vars["auth_pam_common_auth"] | default("") }}' }
+    - { name: auth_pam_common_account, path: /etc/pam.d/common-account, content: '{{ vars["auth_pam_common_account"] | default("") }}' }
+    - { name: auth_pam_common_password, path: /etc/pam.d/common-password, content: '{{ vars["auth_pam_common_password"] | default("") }}' }
+  loop_control:
+    label: '{{ item.name }}'
+  when:
+    - ansible_distribution == "Ubuntu"
+    - auth_pam_common_auth is defined
+  tags: auth
+
+# Whole-file writes are destructive by nature: a site stack that forgets a
+# module present on the host (pam_cap.so on stock Ubuntu, pam_sss.so on sssd
+# nodes) would silently disable it. The live file is read and every module it
+# references must also appear in the replacement content.
+- name: assert | Read the live PAM stacks
+  ansible.builtin.slurp:
+    src: '{{ item.path }}'
+  loop:
+    - { name: auth_pam_common_auth, path: /etc/pam.d/common-auth }
+    - { name: auth_pam_common_account, path: /etc/pam.d/common-account }
+    - { name: auth_pam_common_password, path: /etc/pam.d/common-password }
+  loop_control:
+    label: '{{ item.name }}'
+  register: auth_check_live_pam
+  check_mode: false
+  when:
+    - ansible_distribution == "Ubuntu"
+    - auth_pam_common_auth is defined
+  tags: auth
+
+- name: assert | Keep every PAM module present on the host
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.content | b64decode | regex_findall('pam_[a-z0-9_]+\.so') | unique)
+        | difference(vars[item.item.name] | string | regex_findall('pam_[a-z0-9_]+\.so') | unique)
+        | length == 0
+    fail_msg: >-
+      {{ item.item.name }} would drop
+      {{ (item.content | b64decode | regex_findall('pam_[a-z0-9_]+\.so') | unique) | difference(vars[item.item.name] | string | regex_findall('pam_[a-z0-9_]+\.so') | unique) | join(', ') }}
+      from {{ item.item.path }} on {{ inventory_hostname }}.
+    quiet: true
+  loop: '{{ auth_check_live_pam.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item.name }}'
+  when:
+    - ansible_distribution == "Ubuntu"
+    - item.skipped is not defined
+  tags: auth
+
+- name: assert | Verify pam_faillock module availability
+  ansible.builtin.command:
+    cmd: /bin/sh -c 'ls /usr/lib/*/security/pam_faillock.so'
+  register: auth_check_faillock_so
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ansible_distribution == "Ubuntu"
+    - auth_pam_common_auth is defined
+    - "'pam_faillock.so' in (auth_pam_common_auth | string)"
+  tags: auth
+
+# pam_faillock.so ships with PAM >= 1.4 (Ubuntu 21.04+). On older releases every
+# faillock line becomes a faulty module and lockout silently does not work.
+- name: assert | Require PAM with faillock support
+  ansible.builtin.fail:
+    msg: >-
+      pam_faillock.so was not found (PAM >= 1.4 required, Ubuntu 20.04 and older
+      are not supported); refusing to edit the PAM stack on {{ inventory_hostname }}.
+  when:
+    - ansible_distribution == "Ubuntu"
+    - auth_check_faillock_so.rc is defined
+    - auth_check_faillock_so.rc != 0
+  tags: auth

@@ -1,0 +1,95 @@
+---
+
+- name: passwd | Rotate root password and aging
+  tags: passwd
+  block:
+    # Back up /etc/shadow only when the user task below is about to change the
+    # root password hash; when the hash already matches the requested value the
+    # run changes nothing and no backup is created. Every backup is kept.
+    - name: passwd | Back up pristine shadow when the hash will change
+      ansible.builtin.shell:
+        cmd: |
+          cur=$(awk -F: '$1 == "root" { print $2 }' /etc/shadow)
+          tgt='{{ passwd_rotate_root_password }}'
+          if [ "$cur" = "$tgt" ]; then
+            echo 'no changes - no backup'
+            exit 0
+          fi
+          b="/etc/shadow.$(date +%Y%m%dT%H%M%S)~"
+          cp -a /etc/shadow "$b"
+          echo "backed up to $b"
+      register: passwd_backup
+      changed_when: "'backed up to' in passwd_backup.stdout"
+      no_log: true
+
+    - name: passwd | Show backup target
+      ansible.builtin.debug:
+        msg: '{{ passwd_backup.stdout }}'
+      when: not ansible_check_mode
+
+    - name: passwd | Set root password
+      ansible.builtin.user:
+        name: root
+        password: '{{ passwd_rotate_root_password }}'
+        update_password: always
+      register: passwd_user
+      no_log: true
+
+    # chage writes to /etc/shadow, so it must not run in check mode. Rotating the
+    # hash below does not move the last-change clock, so chage has to run whenever
+    # the hash just changed; otherwise it only runs when min/max/warn differ from
+    # the target or the aging clock has already expired. A matching, unexpired
+    # state changes nothing, so repeated runs stay idempotent.
+    - name: passwd | Check current root aging
+      ansible.builtin.shell:
+        cmd: |
+          today=$(( $(date +%s) / 86400 ))
+          awk -F: -v mn={{ passwd_min_days }} -v mx={{ passwd_max_days }} \
+                 -v wn={{ passwd_warn_age }} -v td="$today" '
+            $1 == "root" {
+              if ($4 == mn && $5 == mx && $6 == wn && $3 != 0 && td < $3 + mx) {
+                print "ok"
+              } else {
+                print "needs-update"
+              }
+            }
+          ' /etc/shadow
+      register: passwd_aging_check
+      changed_when: false
+      check_mode: false
+
+    # -d resets the aging clock to today. Required for pre-existing accounts whose
+    # last password change predates max_days, which would otherwise be treated as
+    # expired immediately and force a password change at next login.
+    - name: passwd | Set root password aging
+      ansible.builtin.command:
+        cmd: >-
+          /bin/sh -c 'chage -M {{ passwd_max_days }} -m {{ passwd_min_days }}
+          -W {{ passwd_warn_age }} -d "$(date +%Y-%m-%d)" root'
+      when:
+        - not ansible_check_mode
+        - passwd_aging_check.stdout == 'needs-update' or passwd_user.changed
+
+    # chage writes to /etc/shadow, so it must not run in check mode. Report what
+    # would happen instead of silently skipping.
+    - name: passwd | Show planned aging (check mode)
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Would run: chage -M ' ~ passwd_max_days ~ ' -m ' ~ passwd_min_days ~
+             ' -W ' ~ passwd_warn_age ~ ' -d <today> root'
+             if (passwd_aging_check.stdout == 'needs-update' or passwd_user.changed)
+             else 'Root aging already matches; nothing to do' }}
+      when: ansible_check_mode
+
+    # chage -l only reads state, so run it even in check mode to report the
+    # current aging values.
+    - name: passwd | Show root aging
+      ansible.builtin.command:
+        cmd: chage -l root
+      register: passwd_aging
+      changed_when: false
+      check_mode: false
+
+    - name: passwd | Report root aging
+      ansible.builtin.debug:
+        msg: '{{ passwd_aging.stdout_lines }}'
