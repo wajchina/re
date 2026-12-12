@@ -58,16 +58,8 @@
       ansible.builtin.blockinfile:
         path: "{{ mapping_file_temp }}/hosts"
         insertafter: '^# import grendel hosts here'
-        block: |
-           {{ item }}
-        marker: "#GRENDEL BLOCK OF {{ item.split(',')[0] }} {mark}"
-      with_lines: "cat {{ mapping_file_temp }}/hosts.new"
-      ignore_errors: true
-    - name: mapping_file | Remove blank lines blockinfile put in
-      ansible.builtin.lineinfile:
-        path: "{{ mapping_file_temp }}/hosts"
-        state: absent
-        regexp: "^#GRENDEL"
+        block: "{{ lookup('file', mapping_file_temp + '/hosts.new') }}"
+        marker: "# {mark} GRENDEL HOSTS"
   tags:
     - grendel_run
     - mapping_file
