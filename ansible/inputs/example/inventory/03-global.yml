@@ -65,10 +65,13 @@ all:
           echo "--INFO: $DIR/$DEV exists"
               if [[ "`cat $DIR/$DEV/removable`" = "0" ]]; then
                 GB=$((`cat $DIR/$DEV/size`/2**21))
-                if [ $GB -ge $MINSIZE -a $GB -le $MAXSIZE -a -z "$ROOTDRIVE" ]; then
+                if [ $GB -ge $MINSIZE -a $GB -le $MAXSIZE ]; then
                   echo "--INFO: $DIR/$DEV size $GB GB in range [$MINSIZE ~ $MAXSIZE] GB"
-                  ROOTDRIVE=$DEV
-                  echo "--INFO: choose disk: $DEV size: $GB as installation disk."
+                  if [ -z "$ROOTDRIVE" ] || [ $GB -lt $ROOTDRIVE_GB ]; then
+                    ROOTDRIVE=$DEV
+                    ROOTDRIVE_GB=$GB
+                    echo "--INFO: choose disk: $DEV size: $GB as installation disk."
+                  fi
                 else
                   echo "--INFO: ignore disk: $DEV size: $GB."
                 fi
@@ -91,6 +94,57 @@ all:
       
       EOF
       %end
+
+    autoinstall_partition: |
+        LOG_FILE="/tmp/cloud-init-partition.log"
+        DIR="/sys/block"
+        DISK_BY_PATH="/dev/disk/by-path"
+
+        MINSIZE=40
+        MAXSIZE=163840
+        ROOTDRIVE=""
+
+        for d in $(ls -l $DISK_BY_PATH | grep -v usb | egrep -w '[s,v,h]d[a-z]{1,2}' | awk '{print $9}')
+        do
+          echo "--INFO: DISK PATH is: $d" >> ${LOG_FILE}
+          if [ -L $DISK_BY_PATH/$d ]; then
+            DEV=$(ls -ld $DISK_BY_PATH/$d | awk '{print $NF}')
+            DEV=$(basename $DEV)
+            echo "--INFO: DISK NAME is: $DEV" >> ${LOG_FILE}
+            if [ -d $DIR/$DEV ]; then
+            echo "--INFO: $DIR/$DEV exists" >> ${LOG_FILE}
+                if [[ "`cat $DIR/$DEV/removable`" = "0" ]]; then
+                  GB=$((`cat $DIR/$DEV/size`/2**21))
+                  if [ $GB -ge $MINSIZE -a $GB -le $MAXSIZE ]; then
+                    echo "--INFO: $DIR/$DEV size $GB GB in range [$MINSIZE ~ $MAXSIZE] GB" >> ${LOG_FILE}
+                    if [ -z "$ROOTDRIVE" ] || [ $GB -lt $ROOTDRIVE_GB ]; then
+                      ROOTDRIVE=$DEV
+                      ROOTDRIVE_GB=$GB
+                      echo "--INFO: choose disk: $DEV size: $GB as installation disk." >> ${LOG_FILE}
+                    fi
+                  else
+                    echo "--INFO: ignore disk: $DEV size: $GB." >> ${LOG_FILE}
+                  fi
+                else
+                  echo "--INFO: $DIR/$DEV is removable, maybe a usb disk, ignore it." >> ${LOG_FILE}
+                fi
+            else
+                echo "--ERROR: $DIR/$DEV not exists!" >> ${LOG_FILE}
+            fi
+          else
+            echo "--ERROR: $DISK_BY_PATH/$d not exists!" >> ${LOG_FILE}
+          fi
+        done
+
+        echo "--INFO: Choosing ROOTDRIVE: $ROOTDRIVE" >> ${LOG_FILE}
+
+        sed -i "s/drives1/${ROOTDRIVE}/g" /autoinstall.yaml
+
+        # wipe existing LVM and partition signatures to prevent subiquity probe errors
+        vgchange -an rootvg >> ${LOG_FILE} 2>&1 || true
+        vgreduce --removemissing --force rootvg >> ${LOG_FILE} 2>&1 || true
+        vgremove -f rootvg >> ${LOG_FILE} 2>&1 || true
+        wipefs -a -f /dev/${ROOTDRIVE} 2>&1 || true
 
     kickstart_network: |
       %pre --log=/tmp/ks_pre-network.log --interpreter=/usr/bin/bash
