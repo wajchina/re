@@ -31,6 +31,7 @@
     line: '+dir:/etc/auto.master.d'
   notify:
     - Restart autofs
+  when: not ansible_check_mode
   tags: autofs
 
 - name: place the nis_master_map line in /etc/auto.master
@@ -41,7 +42,8 @@
   notify:
     - Restart autofs
   when:
-    nis_master_map is defined
+    - not ansible_check_mode
+    - nis_master_map is defined
   tags: autofs
 
 - name: configure autofs_maps
@@ -118,4 +120,5 @@
     name: "{{ autofs_service }}"
     state: started
     enabled: yes
+  when: not ansible_check_mode
   tags: autofs

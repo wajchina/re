@@ -18,7 +18,7 @@
         state: present
       loop: "{{ lustre_required_package_debs | 
               map('basename') | 
-              map('regex_replace', '([^_]+)_.*\\.deb$', '\\1') | 
+              map('regex_replace', '([^_]+)_.*\\.d?deb$', '\\1') | 
               list }}"
       loop_control:
         label: "{{ item }}"
@@ -85,12 +85,14 @@
           ansible.builtin.file:
             path: "{{ temp_dir.path }}"
             state: absent
-          when: temp_dir is defined
+          when: temp_dir is defined and temp_dir.path is defined
           ignore_errors: yes
       
       when: 
         - package_status is defined
         - packages_check.ansible_facts.packages_to_download | length > 0
+        # tempfile is skipped in check mode, so temp_dir.path does not exist
+        - not ansible_check_mode
       tags:
         - lustre-client
 
@@ -159,7 +161,9 @@
         - name: configure LNet (read modprobe options)
           ansible.builtin.command: lnetctl lnet configure
           register: lnet_configure
-          changed_when: lnet_configure.rc == 0
+          # Always applied (it pushes the options above into the running LNet),
+          # so rc==0 must not be reported as a change on every run.
+          changed_when: false
           failed_when: false
 
         - name: verify LNet NIDs

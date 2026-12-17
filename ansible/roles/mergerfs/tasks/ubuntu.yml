@@ -66,6 +66,7 @@
       ignore_errors: yes
   
   when: 
+    - not ansible_check_mode
     - package_status is defined
     - packages_check.ansible_facts.packages_to_download | length > 0
   tags:

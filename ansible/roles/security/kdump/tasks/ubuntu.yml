@@ -7,10 +7,7 @@
 
 - name: kdump | Install kdump-tools packages
   ansible.builtin.apt:
-    name:
-      - kexec-tools
-      - kdump-tools
-      - linux-crashdump
+    name: "{{ kdump_packages }}"
     state: present
 
 - name: kdump | Enable kdump
@@ -19,6 +16,7 @@
     regexp: '^USE_KDUMP='
     line: 'USE_KDUMP=1'
     state: present
+  when: not ansible_check_mode
 
 - name: kdump | Set kdump coredir
   ansible.builtin.lineinfile:
@@ -26,6 +24,7 @@
     regexp: '^KDUMP_COREDIR='
     line: 'KDUMP_COREDIR="{{ kdump_coredir }}"'
     state: present
+  when: not ansible_check_mode
 
 - name: kdump | Set makedump args
   ansible.builtin.lineinfile:
@@ -33,6 +32,7 @@
     regexp: '^MAKEDUMP_ARGS='
     line: 'MAKEDUMP_ARGS="{{ makedump_args }}"'
     state: present
+  when: not ansible_check_mode
 
 - name: kdump | Check if crashkernel parameter exists in GRUB config
   ansible.builtin.shell: grep -q "crashkernel=" /etc/default/grub.d/kdump-tools.cfg || echo "not_found"
@@ -45,7 +45,9 @@
     regexp: '^GRUB_CMDLINE_LINUX_DEFAULT="'
     line: 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT crashkernel={{ crashkernel_memory }}"'
     backrefs: yes
-  when: grub_check.stdout == "not_found"
+  when:
+    - not ansible_check_mode
+    - grub_check.stdout == "not_found"
   notify: Update GRUB config
 
 - name: kdump | Update crashkernel parameter in GRUB config
@@ -53,7 +55,9 @@
     path: /etc/default/grub.d/kdump-tools.cfg
     regexp: 'crashkernel=[^ "]*'
     replace: 'crashkernel={{ crashkernel_memory }}'
-  when: grub_check.stdout != "not_found"
+  when:
+    - not ansible_check_mode
+    - grub_check.stdout != "not_found"
   notify: Update GRUB config
 
 - name: kdump | Enable and start kdump-tools service
@@ -61,6 +65,7 @@
     name: kdump-tools
     enabled: yes
     state: started
+  when: not ansible_check_mode
 
 - name: kdump | Show kdump status
   ansible.builtin.shell: kdump-config show
@@ -73,3 +78,4 @@
       - kdump_status.stdout | lower is search("current state:.*ready to kdump")
     success_msg: "kdump is ready"
     fail_msg: "kdump is NOT ready, output: {{ kdump_status.stdout }}"
+  when: not ansible_check_mode

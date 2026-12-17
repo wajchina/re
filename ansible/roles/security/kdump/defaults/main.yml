@@ -1,5 +1,12 @@
 ---
 
+# linux-crashdump is a kernel-version-locked meta package; sites that pin a
+# specific kernel (e.g. lustre hosts) must override this list to drop it.
+kdump_packages:
+  - kexec-tools
+  - kdump-tools
+  - linux-crashdump
+
 crashkernel_memory: "2G-128G:512M,128G-:4G"
 kdump_enabled: true
 kdump_coredir: "/var/crash"

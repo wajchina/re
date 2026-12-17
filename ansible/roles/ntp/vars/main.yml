@@ -6,6 +6,10 @@ _ntp_packages:
     - ntp
   Debian-n/a:
     - ntpsec
+  # Ubuntu 24.04: the "ntp" package is a transitional package for ntpsec and
+  # cannot be installed while systemd-timesyncd provides time-daemon.
+  Debian-24:
+    - chrony
   RedHat-7:
     - ntp
   RedHat:
@@ -16,14 +20,22 @@ ntp_packages: "{{ _ntp_packages[ansible_os_family ~ '-' ~ ansible_distribution_m
 
 _ntp_configuration_file:
   default: ntp.conf
+  Debian-24: chrony.conf
   RedHat-7: ntp.conf
   RedHat: chrony.conf
 
 ntp_configuration_file: "{{ _ntp_configuration_file[ansible_os_family ~ '-' ~ ansible_distribution_major_version] | default(_ntp_configuration_file[ansible_os_family] | default(_ntp_configuration_file['default'] )) }}"
 
+_ntp_configuration_dir:
+  default: /etc
+  Debian-24: /etc/chrony
+
+ntp_configuration_dir: "{{ _ntp_configuration_dir[ansible_os_family ~ '-' ~ ansible_distribution_major_version] | default(_ntp_configuration_dir[ansible_os_family] | default(_ntp_configuration_dir['default'] )) }}"
+
 _ntp_service:
   default: ntpd
   Debian: ntp
+  Debian-24: chrony
   RedHat-7: ntpd
   RedHat: chronyd
 

@@ -333,6 +333,7 @@ command[check_service_smb]=/usr/lib/nagios/plugins/check_systemd -u smb
 command[check_service_ntp]=/usr/lib/nagios/plugins/check_systemd -u ntp
 command[check_service_ntpd]=/usr/lib/nagios/plugins/check_systemd -u ntpd
 command[check_service_chronyd]=/usr/lib/nagios/plugins/check_systemd -u chronyd
+command[check_service_chrony]=/usr/lib/nagios/plugins/check_systemd -u chrony
 command[check_service_sge_qmaster]=/usr/lib/nagios/plugins/check_service -o linux -t "pgrep -u sge sge_qmaster -l"
 command[check_service_sge_execd]=/usr/lib/nagios/plugins/check_service -o linux -t "pgrep sge_execd -l"
 command[check_service_auditd]=/usr/lib/nagios/plugins/check_systemd -u auditd

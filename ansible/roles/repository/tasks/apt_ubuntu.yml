@@ -65,31 +65,31 @@
       when: ubuntu_sources.stat.exists
   tags: apt_repository
 
-- name: apt_repository | Add jammy repository into sources list
+- name: apt_repository | Add release repository into sources list
   ansible.builtin.apt_repository:
     filename: nexus.sources
-    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy main restricted universe multiverse
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ {{ ansible_distribution_release }} main restricted universe multiverse
     state: present
   tags: apt_repository
 
-- name: apt_repository | Add jammy-updates repository into sources list
+- name: apt_repository | Add release-updates repository into sources list
   ansible.builtin.apt_repository:
     filename: nexus.sources
-    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-updates main restricted universe multiverse
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ {{ ansible_distribution_release }}-updates main restricted universe multiverse
     state: present
   tags: apt_repository
 
-- name: apt_repository | Add jammy-backports repository into sources list
+- name: apt_repository | Add release-backports repository into sources list
   ansible.builtin.apt_repository:
     filename: nexus.sources
-    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-backports main restricted universe multiverse
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ {{ ansible_distribution_release }}-backports main restricted universe multiverse
     state: present
   tags: apt_repository
 
-- name: apt_repository | Add jammy-security repository into sources list
+- name: apt_repository | Add release-security repository into sources list
   ansible.builtin.apt_repository:
     filename: nexus.sources
-    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ jammy-security main restricted universe multiverse
+    repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ {{ ansible_distribution_release }}-security main restricted universe multiverse
     state: present
   tags: apt_repository
 
@@ -98,4 +98,6 @@
     filename: nexus.sources
     repo: deb http://{{ nexus_server }}:{{ nexus_port }}/repository/ubuntu/ focal-backports main restricted universe multiverse
     state: present
+  # Historical entry: 22.04 only. 24.04 must not receive a focal source.
+  when: ansible_distribution_release == 'jammy'
   tags: apt_repository

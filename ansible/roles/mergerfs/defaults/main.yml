@@ -4,5 +4,11 @@ slash_replace_char: ""
 
 mergerfs_maps: []
 
+# Pick the artifact by release codename; unknown releases fall back to jammy,
+# which matches the previous single-package behaviour. Add new keys here only.
+mergerfs_package_debs_by_release:
+  jammy: "{{ extra_packages_url }}/deb/mergerfs_2.40.2.ubuntu-jammy_amd64.deb"
+  noble: "{{ extra_packages_url }}/deb/mergerfs_2.40.2.ubuntu-noble_amd64.deb"
+
 mergerfs_required_package_debs:
-  - "{{ extra_packages_url }}/deb/mergerfs_2.40.2.ubuntu-jammy_amd64.deb"
+  - "{{ mergerfs_package_debs_by_release[ansible_distribution_release] if ansible_distribution_release in mergerfs_package_debs_by_release else mergerfs_package_debs_by_release['jammy'] }}"

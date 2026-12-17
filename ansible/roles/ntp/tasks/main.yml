@@ -14,10 +14,10 @@
     state: present
   tags: ntp
 
-- name: Configure /etc/{{ ntp_configuration_file }}
+- name: Configure {{ ntp_configuration_dir }}/{{ ntp_configuration_file }}
   ansible.builtin.template:
     src: "{{ ntp_configuration_file }}.j2"
-    dest: /etc/{{ ntp_configuration_file }}
+    dest: "{{ ntp_configuration_dir }}/{{ ntp_configuration_file }}"
     mode: "0644"
   notify:
     - Restart ntp
@@ -39,4 +39,5 @@
     name: "{{ ntp_service }}"
     state: "{{ ntp_state }}"
     enabled: "{{ ntp_enabled }}"
+  when: not ansible_check_mode
   tags: ntp
