@@ -19,7 +19,7 @@ image: "rocky_default"
 # files path
 path_for_rocky_iso_file: "/media/isos/Rocky-8.10-x86_64-dvd1.iso"
 path_for_centos_iso_file: "/media/isos/CentOS-7-x86_64-Everything-2207-02.iso"
-path_for_ubuntu_iso_file: "/media/isos/ubuntu-22.04.4-live-server-amd64.iso"
+path_for_ubuntu_iso_file: "/media/isos/ubuntu-24.04.5-live-server-amd64.iso"
 path_for_re_raw_file: "/media/configuration"
 
 # domain

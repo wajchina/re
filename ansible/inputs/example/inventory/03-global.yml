@@ -39,6 +39,116 @@ all:
         part / --ondisk=$ROOTDRIVE --fstype="xfs" --size=30720
         part /var --ondisk=$ROOTDRIVE --fstype="xfs" --size=30720
         part /tmp --ondisk=$ROOTDRIVE --fstype="xfs" --size=1 --grow
+      ubuntu: |-
+        - type: disk
+          id: disk-0
+          ptable: gpt
+          path: /dev/drives1
+          wipe: superblock-recursive
+          grub_device: true
+        - type: partition
+          id: part-0
+          device: disk-0
+          size: 1MB
+          offset: 1MB
+          flag: bios_grub
+          preserve: false
+        - type: partition
+          id: part-1
+          device: disk-0
+          size: 256MB
+          wipe: superblock
+          grub_device: true
+          flag: boot
+          preserve: false
+        - type: partition
+          id: part-3
+          device: disk-0
+          size: 2048MB
+          wipe: superblock
+          grub_device: false
+          preserve: false
+        - type: partition
+          id: part-2
+          device: disk-0
+          size: -1
+          preserve: false
+        - type: format
+          id: fs-boot
+          fstype: ext4
+          volume: part-3
+          preserve: false
+        - type: mount
+          id: mount-boot
+          device: fs-boot
+          path: /boot
+        - type: format
+          id: fs-boot-efi
+          fstype: fat32
+          label: ESP
+          volume: part-1
+          preserve: false
+        - type: mount
+          id: mount-boot-efi
+          device: fs-boot-efi
+          path: /boot/efi
+        - name: rootvg
+          devices:
+           - part-2
+          preserve: false
+          type: lvm_volgroup
+          id: lvm_volgroup-rootvg
+        - name: root
+          volgroup: lvm_volgroup-rootvg
+          size: 50GB
+          wipe: superblock
+          preserve: false
+          type: lvm_partition
+          id: lvm_partition-root
+        - fstype: ext4
+          volume: lvm_partition-root
+          preserve: false
+          type: format
+          id: format-root
+        - name: tmp
+          volgroup: lvm_volgroup-rootvg
+          size: 20GB
+          wipe: superblock
+          preserve: false
+          type: lvm_partition
+          id: lvm_partition-tmp
+        - fstype: ext4
+          volume: lvm_partition-tmp
+          preserve: false
+          type: format
+          id: format-tmp
+        # /var holds containerd images and kubelet pods/logs on kubernetes nodes.
+        # Keep the size fixed and leave the rest of the volume group unallocated,
+        # so it can be grown online with lvextend + resize2fs when needed.
+        - name: var
+          volgroup: lvm_volgroup-rootvg
+          size: 200GB
+          wipe: superblock
+          preserve: false
+          type: lvm_partition
+          id: lvm_partition-var
+        - fstype: ext4
+          volume: lvm_partition-var
+          preserve: false
+          type: format
+          id: format-var
+        - path: /
+          device: format-root
+          type: mount
+          id: mount-root
+        - path: /tmp
+          device: format-tmp
+          type: mount
+          id: mount-tmp
+        - path: /var
+          device: format-var
+          type: mount
+          id: mount-var
 
     kickstart_partition: |
       %pre --log=/tmp/ks_pre-partition.log
