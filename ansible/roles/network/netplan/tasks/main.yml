@@ -1,0 +1,55 @@
+---
+# One netplan profile per inventory group: every host of the group shares the
+# topology (file, ports, bond, VLANs, gateway, DNS); only the addresses differ,
+# and they come from the host's own inventory columns (ip, ip2).
+#
+# Hosts without a profile must skip only this role's tasks. Do not use
+# meta: end_host here -- it would drop the host from the whole play and silently
+# skip every role that follows.
+- name: Import assert.yml
+  ansible.builtin.import_tasks: assert.yml
+  tags: netplan
+
+- name: netplan | configure
+  # Truthiness, not "is defined": an empty profile (empty dict or list) must
+  # skip too, otherwise the template renders only "network: version: 2" and
+  # wipes the host's working configuration.
+  when: netplan_ethernets | default({}) or netplan_vlans | default({})
+  tags: netplan
+  block:
+    # Only cloud images need this: their netplan file is regenerated from the
+    # datasource at boot. subiquity-installed hosts (00-installer-config.yaml)
+    # are not managed by cloud-init, so they must not get the switch.
+    - name: netplan | disable cloud-init network configuration
+      ansible.builtin.template:
+        src: 99-disable-network-config.cfg.j2
+        dest: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+        owner: root
+        group: root
+        mode: '0644'
+      when: "'cloud-init' in netplan_file"
+
+    - name: netplan | gather interface list
+      ansible.builtin.setup:
+        filter: 'ansible_interfaces'
+
+    - name: netplan | assert declared interfaces exist
+      ansible.builtin.assert:
+        that: item in ansible_facts.interfaces
+        fail_msg: "netplan: interface {{ item }} declared for {{ inventory_hostname }} does not exist"
+      loop: "{{ netplan_ethernets | default({}) | list }}"
+
+    - name: netplan | render configuration
+      ansible.builtin.template:
+        src: netplan.yaml.j2
+        dest: "{{ netplan_file }}"
+        owner: root
+        group: root
+        mode: '0600'
+        backup: yes
+      notify: netplan | apply
+
+    - name: netplan | validate rendered configuration
+      ansible.builtin.command: netplan generate
+      changed_when: false
+      when: not ansible_check_mode

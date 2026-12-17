@@ -1,0 +1,62 @@
+---
+
+- name: prometheus | Install prometheus-node-exporter
+  ansible.builtin.apt:
+    name: "{{ prometheus_node_exporter_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags:
+    - prometheus
+
+# lineinfile has no header option, so the managed marker is its own task.
+# create: yes is required here: the file only appears once the package is
+# installed, and check mode never installs anything.
+# ansible_managed is only injected for the template module, so it is undefined
+# here; default() keeps the marker usable without depending on ansible.cfg.
+- name: prometheus | Add managed header to {{ prometheus_node_exporter_default_file }}
+  ansible.builtin.lineinfile:
+    path: "{{ prometheus_node_exporter_default_file }}"
+    insertbefore: BOF
+    line: "# {{ ansible_managed | default('Ansible managed') }}"
+    create: yes
+    mode: '0644'
+  tags:
+    - prometheus
+
+- name: prometheus | Configure ARGS in {{ prometheus_node_exporter_default_file }}
+  ansible.builtin.lineinfile:
+    path: "{{ prometheus_node_exporter_default_file }}"
+    regexp: '^ARGS='
+    line: 'ARGS="{{ prometheus_node_exporter_args | join(" ") }}"'
+    create: yes
+    mode: '0644'
+    backup: yes
+  register: prometheus_args
+  when: not ansible_check_mode
+  tags:
+    - prometheus
+
+# Restart inline instead of through a handler: the port probe below has to see
+# the new listener, and a handler would only fire at the end of the play.
+# The service is started when the config did not change, so a first run works.
+- name: prometheus | Manage prometheus-node-exporter service
+  ansible.builtin.service:
+    name: "{{ prometheus_node_exporter_service }}"
+    state: "{{ 'restarted' if prometheus_args is changed else 'started' }}"
+    enabled: yes
+  when: not ansible_check_mode
+  tags:
+    - prometheus
+
+# Verifying the listener covers the one real risk: a package whose unit no
+# longer reads the default file would ignore ARGS and stay on 9100. Checking
+# the file instead of the port would pass while the exporter listens elsewhere.
+- name: prometheus | Verify the exporter listens on the configured port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ prometheus_node_exporter_port }}"
+    timeout: 15
+  when: not ansible_check_mode
+  tags:
+    - prometheus

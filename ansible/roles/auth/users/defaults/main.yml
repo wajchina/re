@@ -1,0 +1,44 @@
+---
+
+# Users and groups management.
+#
+# users_groups:
+#   - name: hpc
+#     gid: 2000
+#   - name: st_p24z32400n0004
+#     system: false
+#   - name: obsolete
+#     state: absent            # present | absent, default present
+#
+# users_accounts:
+#   - name: zhangsan
+#     uid: 3001
+#     group: hpc                 # primary group, must already exist
+#     groups: [docker, sudo]     # supplementary groups
+#     append: true               # default true: append only, never replace
+#     shell: /bin/bash
+#     home: /home/zhangsan       # default /home/<name>
+#     create_home: true
+#     comment: "Zhang San"
+#     password: "$6$xxxx"        # pre-hashed crypt only, never plaintext
+#     update_password: on_create # see users_default_update_password
+#     authorized_keys:
+#       - "ssh-ed25519 AAAAC3Nza... zhangsan@whst"
+#     state: present             # present | absent
+#
+# Later runs: groups are created before accounts, accounts are removed before
+# groups, so an account can point at a new group and a removed group is never
+# still in use. state: absent keeps the home directory on purpose so no data
+# is lost; delete it manually when that is really intended.
+users_groups: []
+
+users_accounts: []
+
+# Fallbacks used when an account does not set the value itself.
+users_default_shell: /bin/bash
+users_default_create_home: true
+
+# on_create: write password only when the account is created, so a password
+# changed by the user is never overwritten on later runs. Set
+# update_password: always on a single account to force a reset.
+users_default_update_password: on_create

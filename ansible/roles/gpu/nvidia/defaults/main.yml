@@ -1,0 +1,17 @@
+---
+
+# Driver and toolkit both come from the Ubuntu archive: the driver metapackages
+# live in restricted, the unversioned toolkit in multiverse. No third party
+# repository is added by this role.
+gpu_nvidia_driver_package: nvidia-driver-580-server-open
+
+# Empty by default: the versioned cuda-toolkit-X-Y metapackages are only
+# published by NVIDIA's CUDA repository, which is not configured here. Set this
+# to [nvidia-cuda-toolkit] to take CUDA 12.0 from the Ubuntu archive, or to
+# ["cuda-toolkit-12-8"] once NVIDIA's repository is mirrored.
+gpu_cuda_packages: []
+
+# The kernel module only becomes active after a reboot, so a fresh install can
+# never report a working driver. This keeps the probe and the reminder, and
+# never reboots on its own.
+gpu_nvidia_verify: true

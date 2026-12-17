@@ -1,0 +1,33 @@
+---
+
+- name: assert | Test if gpu_nvidia_driver_package is set correctly
+  ansible.builtin.assert:
+    that:
+      - gpu_nvidia_driver_package is defined
+      - gpu_nvidia_driver_package is string
+      - gpu_nvidia_driver_package | length > 0
+    quiet: yes
+
+- name: assert | Test if gpu_cuda_packages is set correctly
+  ansible.builtin.assert:
+    that:
+      - gpu_cuda_packages is defined
+      - gpu_cuda_packages is iterable
+      - gpu_cuda_packages is not string
+    quiet: yes
+
+- name: assert | Test if item in gpu_cuda_packages is set correctly
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item | length > 0
+    quiet: yes
+  loop: "{{ gpu_cuda_packages }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: assert | Test if gpu_nvidia_verify is set correctly
+  ansible.builtin.assert:
+    that:
+      - gpu_nvidia_verify is boolean
+    quiet: yes

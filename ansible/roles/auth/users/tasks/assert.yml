@@ -1,0 +1,82 @@
+---
+
+- name: assert | Test if users_groups is a list
+  ansible.builtin.assert:
+    that:
+      - users_groups is iterable
+      - users_groups is not string
+    quiet: true
+  tags: users
+
+- name: assert | Test if users_accounts is a list
+  ansible.builtin.assert:
+    that:
+      - users_accounts is iterable
+      - users_accounts is not string
+    quiet: true
+  tags: users
+
+- name: assert | Test if every group has a valid name and state
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name is string
+      - item.name is match('^[A-Za-z_][A-Za-z0-9_-]*$')
+      - item.state | default('present') in ['present', 'absent']
+    fail_msg: >-
+      users_groups[] needs name matching ^[A-Za-z_][A-Za-z0-9_-]*$ and state
+      present|absent, got name="{{ item.name | default('undefined') }}"
+      state="{{ item.state | default('present') }}".
+    quiet: true
+  loop: "{{ users_groups }}"
+  loop_control:
+    label: "{{ item.name | default('undefined') }}"
+  tags: users
+
+- name: assert | Test if every account has a valid name and state
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name is string
+      - item.name is match('^[a-z_][a-z0-9_-]*$')
+      - item.state | default('present') in ['present', 'absent']
+    fail_msg: >-
+      users_accounts[] needs name matching ^[a-z_][a-z0-9_-]*$ and state
+      present|absent, got name="{{ item.name | default('undefined') }}"
+      state="{{ item.state | default('present') }}".
+    quiet: true
+  loop: "{{ users_accounts }}"
+  loop_control:
+    label: "{{ item.name | default('undefined') }}"
+  tags: users
+
+- name: assert | Test if password is a crypt hash, never plaintext
+  ansible.builtin.assert:
+    that:
+      - item.password is match('^\$(1|5|6|y|2[aby])\$')
+    fail_msg: >-
+      users_accounts[].password must be a pre-hashed crypt value
+      ($1/$5/$6/$y/$2a/$2b/$2y), never plaintext.
+      Generate with: openssl passwd -6 ({{ item.name }}).
+    quiet: true
+  loop: "{{ users_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.password is defined
+    - item.password | string | length > 0
+  tags: users
+
+- name: assert | Test if uid is an integer and groups is a list
+  ansible.builtin.assert:
+    that:
+      - item.uid is undefined or item.uid | string is match('^\d+$')
+      - item.groups is undefined or (item.groups is iterable and item.groups is not string)
+    fail_msg: >-
+      users_accounts[].uid must be an integer and groups must be a list
+      ({{ item.name }}).
+    quiet: true
+  loop: "{{ users_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: users

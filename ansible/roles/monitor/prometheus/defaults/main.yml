@@ -1,0 +1,19 @@
+---
+
+# Port node_exporter listens on. Standard upstream default is 9100; sites
+# override this in group_vars when that port is already taken.
+# The whst deployment used 9200 via a manual sed on /etc/default.
+prometheus_node_exporter_port: 9100
+
+prometheus_node_exporter_package: prometheus-node-exporter
+
+prometheus_node_exporter_service: prometheus-node-exporter
+
+# Debian/Ubuntu reads extra arguments from this file; the systemd unit passes
+# $ARGS to the binary. The distro default shipped by the package is ARGS="".
+prometheus_node_exporter_default_file: /etc/default/prometheus-node-exporter
+
+# Arguments written to ARGS=. Keep it a list so extra collectors can be added
+# per site without rewriting the port.
+prometheus_node_exporter_args:
+  - "--web.listen-address=:{{ prometheus_node_exporter_port }}"

@@ -1,0 +1,32 @@
+---
+
+- name: assert | Test if prometheus_node_exporter_port is set correctly
+  ansible.builtin.assert:
+    that:
+      - prometheus_node_exporter_port is defined
+      - prometheus_node_exporter_port is number
+      - prometheus_node_exporter_port > 0
+      - prometheus_node_exporter_port < 65536
+    quiet: yes
+  tags:
+    - assert
+
+- name: assert | Test if prometheus_node_exporter_args is a list
+  ansible.builtin.assert:
+    that:
+      - prometheus_node_exporter_args is defined
+      - prometheus_node_exporter_args is iterable
+      - prometheus_node_exporter_args is not string
+    quiet: yes
+  tags:
+    - assert
+
+- name: assert | Test if prometheus_node_exporter_default_file is set correctly
+  ansible.builtin.assert:
+    that:
+      - prometheus_node_exporter_default_file is defined
+      - prometheus_node_exporter_default_file is string
+      - prometheus_node_exporter_default_file is not none
+    quiet: yes
+  tags:
+    - assert

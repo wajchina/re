@@ -1,0 +1,11 @@
+---
+
+- name: Import assert.yml
+  ansible.builtin.import_tasks:
+    file: assert.yml
+  tags: users
+
+- name: Import manage.yml
+  ansible.builtin.import_tasks:
+    file: manage.yml
+  tags: users

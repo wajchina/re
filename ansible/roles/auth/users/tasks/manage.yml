@@ -1,0 +1,70 @@
+---
+
+# Order matters. A group cannot be removed while an account still uses it as
+# its primary group, and an account cannot reference a group that does not
+# exist yet. So the four steps always run in this sequence:
+#   1. create groups (present)
+#   2. create accounts (present)
+#   3. remove accounts (absent)
+#   4. remove groups (absent)
+
+- name: Manage groups present
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid | default(omit) }}"
+    system: "{{ item.system | default(omit) }}"
+    state: present
+  loop: "{{ users_groups | rejectattr('state', 'equalto', 'absent') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: users
+
+- name: Manage users present
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    groups: "{{ item.groups | default(omit) }}"
+    append: "{{ item.append | default(true) }}"
+    shell: "{{ item.shell | default(users_default_shell) }}"
+    home: "{{ item.home | default('/home/' ~ item.name) }}"
+    create_home: "{{ item.create_home | default(users_default_create_home) }}"
+    comment: "{{ item.comment | default(omit) }}"
+    password: "{{ item.password | default(omit) }}"
+    update_password: "{{ item.update_password | default(users_default_update_password) }}"
+    state: present
+  loop: "{{ users_accounts | rejectattr('state', 'equalto', 'absent') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: users
+
+# subelements expands every account into (account, single key) pairs
+- name: Manage authorized_keys
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: present
+  loop: "{{ users_accounts | rejectattr('state', 'equalto', 'absent') | selectattr('authorized_keys', 'defined') | list | subelements('authorized_keys') }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+  tags: users
+
+# remove is not set on purpose so the home directory is kept, otherwise
+# removing an account would silently delete data living on the NFS export.
+- name: Manage users absent
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: absent
+  loop: "{{ users_accounts | selectattr('state', 'equalto', 'absent') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: users
+
+- name: Manage groups absent
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    state: absent
+  loop: "{{ users_groups | selectattr('state', 'equalto', 'absent') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: users

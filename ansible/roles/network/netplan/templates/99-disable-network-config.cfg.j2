@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+# Keep cloud-init out of network configuration.
+#
+# On cloud images /etc/netplan/50-cloud-init.yaml is generated from the
+# datasource on every boot, so it would overwrite the static bond/VLAN
+# configuration written by this role. "config: disabled" makes cloud-init
+# skip the network stage only: ssh keys, user-data and hostname injection
+# keep working.
+#
+# Do not delete this file. Without it the next boot reverts the host to
+# DHCP on a single interface and the bond/VLAN addresses are lost.
+network: {config: disabled}

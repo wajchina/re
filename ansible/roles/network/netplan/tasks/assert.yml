@@ -1,0 +1,82 @@
+---
+
+- name: assert | Test if netplan_file is set correctly
+  ansible.builtin.assert:
+    that:
+      - netplan_file is string
+      - netplan_file is match('^/etc/netplan/.+\.yaml$')
+    quiet: yes
+
+- name: assert | Test if netplan_ethernets is set correctly
+  ansible.builtin.assert:
+    that:
+      - netplan_ethernets is mapping
+    quiet: yes
+  when:
+    - netplan_ethernets is defined
+
+- name: assert | Test if netplan_bonds is set correctly
+  ansible.builtin.assert:
+    that:
+      - netplan_bonds is mapping
+    quiet: yes
+  when:
+    - netplan_bonds is defined
+
+- name: assert | Test if netplan_vlans is set correctly
+  ansible.builtin.assert:
+    that:
+      - netplan_vlans is mapping
+    quiet: yes
+  when:
+    - netplan_vlans is defined
+
+- name: assert | Test if item in netplan_bonds is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.value.interfaces is defined
+      - item.value.interfaces is iterable
+      - item.value.interfaces | length > 0
+    quiet: yes
+  loop: "{{ netplan_bonds | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - netplan_bonds is defined
+
+- name: assert | Test if item in netplan_vlans is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.value.id is defined
+      - item.value.id is number
+      - item.value.link is defined
+      - item.value.link is string
+    quiet: yes
+  loop: "{{ netplan_vlans | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - netplan_vlans is defined
+
+- name: assert | Test if addresses item in netplan_vlans is set correctly
+  ansible.builtin.assert:
+    that:
+      - item.value.addresses is iterable
+      - item.value.addresses | length > 0
+    quiet: yes
+  loop: "{{ netplan_vlans | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - netplan_vlans is defined
+    - item.value.addresses is defined
+
+- name: assert | Test if item in netplan_vlans addresses is CIDR
+  ansible.builtin.assert:
+    that:
+      - item.1 is match('^\d+\.\d+\.\d+\.\d+/\d+$')
+    fail_msg: "netplan: address '{{ item.1 }}' of {{ item.0.key }} on {{ inventory_hostname }} is invalid - fill ip/ip2 in hosts.csv, or remove {{ item.0.key }} from netplan_vlans if this host has no such network"
+    quiet: yes
+  loop: "{{ netplan_vlans | default({}) | dict2items | subelements('value.addresses', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.1 }}"

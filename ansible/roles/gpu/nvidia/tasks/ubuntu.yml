@@ -1,0 +1,80 @@
+---
+
+- name: nvidia | Refresh the apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: nvidia | Gather the apt policy of the requested packages
+  ansible.builtin.command:
+    cmd: "apt-cache policy {{ item }}"
+  register: gpu_apt_policy
+  loop: "{{ [gpu_nvidia_driver_package] + gpu_cuda_packages }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: false
+  check_mode: false
+
+# The driver metapackages ship in the Ubuntu archive, the versioned
+# cuda-toolkit-X-Y metapackages do not. Fail before apt starts a transaction so
+# the operator is told which package is missing instead of reading a resolver
+# error from apt itself.
+- name: nvidia | Assert the requested packages are available
+  ansible.builtin.assert:
+    that:
+      - "item.stdout is search('Candidate: [0-9]')"
+    fail_msg: >-
+      {{ item.item }} is not available from the configured apt sources.
+      nvidia-driver packages are in the Ubuntu archive (restricted), the
+      versioned cuda-toolkit metapackages are only published by NVIDIA's CUDA
+      repository, so that repository or a local mirror has to be configured
+      first, or use nvidia-cuda-toolkit from the Ubuntu archive instead.
+    quiet: yes
+  loop: "{{ gpu_apt_policy.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# The open kernel module is built by DKMS, which needs the headers of the
+# running kernel. A missing headers package is a hard stop, not a warning.
+- name: nvidia | Install kernel headers for the running kernel
+  ansible.builtin.apt:
+    name: "linux-headers-{{ ansible_kernel }}"
+    state: present
+
+- name: nvidia | Install the NVIDIA driver
+  ansible.builtin.apt:
+    name: "{{ gpu_nvidia_driver_package }}"
+    state: present
+
+- name: nvidia | Install the CUDA toolkit
+  ansible.builtin.apt:
+    name: "{{ gpu_cuda_packages }}"
+    state: present
+  when: gpu_cuda_packages | length > 0
+
+- name: nvidia | Load the kernel module
+  ansible.builtin.command:
+    cmd: modprobe nvidia
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: gpu_nvidia_verify | bool
+
+- name: nvidia | Probe the driver
+  ansible.builtin.command:
+    cmd: nvidia-smi
+  register: gpu_nvidia_smi
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: gpu_nvidia_verify | bool
+
+- name: nvidia | Report the driver state
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'nvidia-smi is working, no reboot needed'
+         if gpu_nvidia_smi.rc | default(1) == 0
+         else 'nvidia-smi failed, ' ~ gpu_nvidia_driver_package ~
+              ' is installed but the kernel module is not loaded; ' ~
+              'reboot is required' }}
+  when: gpu_nvidia_verify | bool

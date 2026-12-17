@@ -1,0 +1,24 @@
+{{ ansible_managed | comment }}
+network:
+  version: 2
+{% if netplan_ethernets is defined and netplan_ethernets %}
+  ethernets:
+{% for name, cfg in netplan_ethernets.items() %}
+    {{ name }}:
+{{ ({'dhcp4': false} | combine(cfg)) | to_nice_yaml(indent=2) | indent(6, true) | trim('\n') }}
+{% endfor %}
+{% endif %}
+{% if netplan_bonds is defined and netplan_bonds %}
+  bonds:
+{% for name, cfg in netplan_bonds.items() %}
+    {{ name }}:
+{{ cfg | to_nice_yaml(indent=2) | indent(6, true) | trim('\n') }}
+{% endfor %}
+{% endif %}
+{% if netplan_vlans is defined and netplan_vlans %}
+  vlans:
+{% for name, cfg in netplan_vlans.items() %}
+    {{ name }}:
+{{ cfg | to_nice_yaml(indent=2) | indent(6, true) | trim('\n') }}
+{% endfor %}
+{% endif %}

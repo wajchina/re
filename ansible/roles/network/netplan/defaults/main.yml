@@ -1,0 +1,8 @@
+---
+# netplan merges every *.yaml under /etc/netplan, so the target file must be the
+# one that already exists on the host; a second file would leave the old
+# (installer/cloud-init) settings partially in force.
+netplan_file: /etc/netplan/00-installer-config.yaml
+
+# Set false for the first rollout on a host whose management address may change.
+netplan_apply: true
